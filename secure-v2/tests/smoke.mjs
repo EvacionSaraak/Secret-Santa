@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-globalThis.crypto = webcrypto;
 const { SecureSantaRoom } = await import(pathToFileURL(new URL("../worker.js", import.meta.url).pathname).href);
 class Storage {
   constructor(){this.map=new Map();}
