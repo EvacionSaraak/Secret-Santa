@@ -130,19 +130,20 @@ async function init() {
         if (!signedIn) throw new Error('Firebase authentication failed. Please retry.');
 
         // Do not trust old local assignments as a session check.
-        await database.ref('secretSanta').once('value');
+        const initialEvent = (await database.ref('secretSanta').once('value')).val();
         await loadParticipants();
         await loadBoxesFromFirebase();
 
         // The DB roster is authoritative. A previous choice is recognized only
         // if the name still exists, regardless of whether they already picked.
         const savedName = localStorage.getItem('secretSantaUserName');
-        const existing = savedName && participants.find(name =>
-            name.toLowerCase() === savedName.trim().toLowerCase()
-        );
+        const existing = savedName && savedName !== ADMIN_NAME
+            ? resolveParticipantAlias(savedName, participants, initialEvent?.nameRenames)
+            : null;
         if (existing) {
             currentUserName = existing;
             isAdmin = false;
+            if (savedName !== existing) localStorage.setItem('secretSantaUserName', existing);
             setStartupStatus('Restoring your saved selection...');
             generateBoxes();
             showMainContent();
@@ -1110,10 +1111,22 @@ function applyFirebaseEventState(eventState, listenerError) {
         return;
     }
 
+    // Repair previously saved identities when an organizer renames a user
+    // while their browser is already open. A rename never revokes the box.
+    let identityChanged = false;
+    if (!isAdmin && currentUserName) {
+        const resolved = resolveParticipantAlias(currentUserName, nextParticipants, eventState.nameRenames);
+        if (resolved && resolved !== currentUserName) {
+            currentUserName = resolved;
+            localStorage.setItem('secretSantaUserName', resolved);
+            if (currentUserNameSpan) currentUserNameSpan.textContent = resolved;
+            identityChanged = true;
+        }
+    }
     const rosterChanged = nextCount !== TOTAL_BOXES ||
         JSON.stringify(participants) !== JSON.stringify(nextParticipants);
     const boxesChanged = JSON.stringify(boxes) !== JSON.stringify(nextBoxes);
-    if (!rosterChanged && !boxesChanged) return; // No DOM changes whatsoever.
+    if (!rosterChanged && !boxesChanged && !identityChanged) return; // No DOM changes whatsoever.
 
     participants = nextParticipants;
     TOTAL_BOXES = nextCount;
