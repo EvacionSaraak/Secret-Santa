@@ -260,6 +260,8 @@ async function saveBoxesToFirebase(actionType = 'state-update', userName = 'syst
 
 // Initialize random assignments for each box
 function initializeAssignments() {
+    // Never keep obsolete box IDs when a participant is removed.
+    boxes = {};
     // Create a shuffled copy of participants for assignments
     const shuffled = [...participants];
     
