@@ -9,9 +9,9 @@ run_worker_first = ["/api/*"]
 
 [durable_objects]
 bindings = [
-  { name = "SECRET_SANTA_ROOM", class_name = "SecretSantaRoom" }
+  { name = "SECRET_SANTA_ROOM", class_name = "SecureSantaRoom" }
 ]
 
 [[migrations]]
 tag = "secure-v2"
-new_sqlite_classes = ["SecretSantaRoom"]
+new_sqlite_classes = ["SecureSantaRoom"]
