@@ -15,7 +15,7 @@ let participantSortOrder = 'original'; // Keep box assignments independent of di
 
 // Admin configuration
 const ADMIN_NAME = 'ADMIN'; // Admin has special account and cannot be a participant
-const ADMIN_PASSWORD = 'SecretSanta2025!'; // Admin password (keep secret!)
+const ADMIN_PASSWORD = 'SecretSanta2026RCM'; // Legacy client-side password; publicly visible in source
 let isAdmin = false;
 
 // Public welcome-page copy, stored independently from picks in Firebase.
