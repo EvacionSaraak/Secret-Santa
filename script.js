@@ -340,6 +340,7 @@ function setupEventListeners() {
     // Event delegation for dynamically added participant management UI
     const participantsTableContainer = document.getElementById('participantsTableContainer');
     if (participantsTableContainer) {
+        participantsTableContainer.addEventListener('click', (e) => {
         if (e.target.closest('#selectAllParticipantsBtn')) {
             participants.forEach(name => selectedParticipantNames.add(name));
             showParticipants();
