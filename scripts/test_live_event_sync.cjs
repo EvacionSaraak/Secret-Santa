@@ -13,6 +13,8 @@ const context = {
   isAdmin: true,
   currentUserName: "ADMIN",
   resolveParticipantAlias: () => null,
+  applyWelcomeContent: () => {},
+  refreshNameSubmitButton: () => {},
   boxes: {
     1: { picker: "", assigned: "Bob" },
     2: { picker: "", assigned: "Cara" },
