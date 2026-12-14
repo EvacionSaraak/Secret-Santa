@@ -1,0 +1,9 @@
+{
+  "name": "secret-santa-secure",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --check worker.js && node --check public/app.js && node tests/smoke.mjs",
+    "deploy": "wrangler deploy"
+  }
+}
