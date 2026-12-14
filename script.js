@@ -11,6 +11,7 @@ let participants = []; // Array of participant names loaded from participants.tx
 let boxes = {}; // { boxNumber: { picker: userName, assigned: assignedName } }
 let TOTAL_BOXES = 0; // Will be set to participants.length
 const selectedParticipantNames = new Set();
+let participantSortOrder = 'original'; // Keep box assignments independent of display sorting.
 
 // Admin configuration
 const ADMIN_NAME = 'ADMIN'; // Admin has special account and cannot be a participant
@@ -396,12 +397,33 @@ function setupEventListeners() {
         });
         
         participantsTableContainer.addEventListener('change', e => {
+            if (e.target.id === 'participantSortOrder') {
+                participantSortOrder = e.target.value;
+                showParticipants();
+                return;
+            }
             if (!isAdmin || !e.target.matches('.participant-select-checkbox')) return;
             const name = e.target.getAttribute('data-participant-name');
             if (!participants.includes(name)) return;
             if (e.target.checked) selectedParticipantNames.add(name);
             else selectedParticipantNames.delete(name);
             updateParticipantBulkControls();
+        });
+
+        participantsTableContainer.addEventListener('dblclick', e => {
+            if (!isAdmin) return;
+            const nameCell = e.target.closest('.editable-participant-name');
+            if (nameCell) startParticipantNameEdit(nameCell);
+        });
+        participantsTableContainer.addEventListener('keydown', e => {
+            if (!e.target.matches('.participant-rename-input')) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                showParticipants();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                renameParticipant(e.target);
+            }
         });
 
         // Handle Enter key in add participant input
@@ -1447,6 +1469,15 @@ function showParticipants() {
         html += '</div>';
     }
 
+    html += '<div class="d-flex align-items-center gap-2 mb-2">';
+    html += '<label for="participantSortOrder" class="small mb-0">Sort names:</label>';
+    html += '<select id="participantSortOrder" class="form-select form-select-sm" style="max-width: 210px">';
+    html += '<option value="original"' + (participantSortOrder === 'original' ? ' selected' : '') + '>Original order</option>';
+    html += '<option value="az"' + (participantSortOrder === 'az' ? ' selected' : '') + '>Alphabetical (A–Z)</option>';
+    html += '<option value="za"' + (participantSortOrder === 'za' ? ' selected' : '') + '>Alphabetical (Z–A)</option>';
+    html += '</select></div>';
+    if (isAdmin) html += '<p class="small text-muted mb-2">Double-click a participant name to edit it. Press Enter to save or Escape to cancel. Existing picks are preserved.</p>';
+
     // Create Bootstrap table
     html += '<table class="table table-striped table-hover">';
     html += '<thead class="table-light"><tr>';
@@ -1462,7 +1493,12 @@ function showParticipants() {
     
     html += '</tr></thead><tbody>';
     
-    participants.forEach((participant, index) => {
+    const displayedParticipants = [...participants];
+    if (participantSortOrder === 'az' || participantSortOrder === 'za') {
+        displayedParticipants.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+        if (participantSortOrder === 'za') displayedParticipants.reverse();
+    }
+    displayedParticipants.forEach((participant, index) => {
         // Get participant's box details
         const details = getParticipantBoxDetails(participant);
         
@@ -1479,7 +1515,9 @@ function showParticipants() {
             html += `<td class="text-center"><input type="checkbox" class="form-check-input participant-select-checkbox" data-participant-name="${escapeHtml(participant)}" aria-label="Select ${escapeHtml(participant)}"${checked}></td>`;
         }
         html += `<td class="text-center">${index + 1}</td>`;
-        html += `<td>${escapeHtml(participant)}</td>`;
+        html += isAdmin
+            ? `<td class="editable-participant-name" data-participant-name="${escapeHtml(participant)}" title="Double-click to rename" tabindex="0">${escapeHtml(participant)}</td>`
+            : `<td>${escapeHtml(participant)}</td>`;
         
         if (isAdmin) {
             html += `<td class="text-center"><span class="badge ${details.boxNumber === '-' ? 'bg-secondary' : 'bg-primary'}">${escapeHtml(details.boxNumber)}</span></td>`;
@@ -1573,6 +1611,112 @@ async function deleteSelectedParticipants() {
         updateBoxDisplay();
         showParticipants();
         alert('Deletion failed: ' + error.message);
+    }
+}
+
+// Renames are identity changes, not new gift assignments.
+function resolveParticipantAlias(name, roster, aliases) {
+    let current = String(name || '');
+    const visited = new Set();
+    for (let i = 0; i < 40 && current; i++) {
+        const match = roster.find(p => p.toLowerCase() === current.toLowerCase());
+        if (match) return match;
+        const aliasKey = current.toLowerCase();
+        if (visited.has(aliasKey)) break;
+        visited.add(aliasKey);
+        current = aliases?.[aliasKey] || '';
+    }
+    return null;
+}
+
+function startParticipantNameEdit(cell) {
+    if (!isAdmin || cell.querySelector('input')) return;
+    const originalName = cell.dataset.participantName;
+    if (!participants.includes(originalName)) return;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 80;
+    input.className = 'form-control form-control-sm participant-rename-input';
+    input.setAttribute('aria-label', 'Rename ' + originalName);
+    input.dataset.originalName = originalName;
+    input.value = originalName;
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
+}
+
+async function renameParticipant(input) {
+    if (!isAdmin || input.disabled) return;
+    const original = input.dataset.originalName;
+    const renamed = toCamelCase(input.value.trim().replace(/\s+/g, ' '));
+    if (!renamed || renamed.length > 80) {
+        alert('Enter a name between 1 and 80 characters.');
+        input.focus();
+        return;
+    }
+    if (renamed === original) {
+        showParticipants();
+        return;
+    }
+    if (participants.some(name => name.toLowerCase() === renamed.toLowerCase() && name !== original)) {
+        alert('That participant name already exists.');
+        input.focus();
+        return;
+    }
+    if (!firebaseInitialized || !database) {
+        alert('Firebase is not connected. The name was not changed.');
+        return;
+    }
+    input.disabled = true;
+    try {
+        const eventRef = database.ref('secretSanta');
+        // A root transaction atomically updates both identities and keeps every
+        // existing box ID, picker and recipient in place.
+        let abortReason = '';
+        const result = await eventRef.transaction(event => {
+            if (!event || !event.metadata || !Array.isArray(event.metadata.participants)) {
+                abortReason = 'Current roster was not found.';
+                return;
+            }
+            const names = event.metadata.participants;
+            const oldIndex = names.findIndex(n => n.toLowerCase() === original.toLowerCase());
+            if (oldIndex < 0) {
+                abortReason = 'The participant was changed or removed by another user.';
+                return;
+            }
+            if (names.some((n, i) => i !== oldIndex && n.toLowerCase() === renamed.toLowerCase())) {
+                abortReason = 'The new name is already used.';
+                return;
+            }
+            names[oldIndex] = renamed;
+            Object.values(event.boxes || {}).forEach(box => {
+                if (box && box.picker === original) box.picker = renamed;
+                if (box && box.assigned === original) box.assigned = renamed;
+            });
+            // Maps previously stored browser identities to the renamed name.
+            const aliases = event.nameRenames || {};
+            for (const key of Object.keys(aliases)) {
+                if (aliases[key] === original) aliases[key] = renamed;
+            }
+            aliases[original.toLowerCase()] = renamed;
+            event.nameRenames = aliases;
+            event.metadata.lastUpdated = new Date().toISOString();
+            return event;
+        }, undefined, false);
+        if (!result.committed) throw new Error(abortReason || 'The rename could not be saved.');
+        // The event listener will synchronize everyone, including the current admin.
+        participants = result.snapshot.val().metadata.participants;
+        boxes = result.snapshot.val().boxes || {};
+        if (selectedParticipantNames.delete(original)) selectedParticipantNames.add(renamed);
+        updateBoxDisplay();
+        showParticipants();
+    } catch (error) {
+        console.error('Participant rename failed:', error);
+        alert('Could not rename participant: ' + error.message);
+        if (input.isConnected) {
+            input.disabled = false;
+            input.focus();
+        } else showParticipants();
     }
 }
 
