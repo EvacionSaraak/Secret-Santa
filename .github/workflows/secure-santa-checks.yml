@@ -4,11 +4,13 @@ on:
     paths:
       - 'secure-v2/**'
       - 'script.js'
+      - 'firebase-integration.js'
       - '.github/workflows/secure-santa-checks.yml'
   pull_request:
     paths:
       - 'secure-v2/**'
       - 'script.js'
+      - 'firebase-integration.js'
   workflow_dispatch:
 jobs:
   smoke:
@@ -19,7 +21,7 @@ jobs:
         with:
           node-version: '22'
       - name: Legacy UI JavaScript syntax
-        run: node --check script.js
+        run: node --check script.js && node --check firebase-integration.js
       - name: Syntax and functional smoke tests
         working-directory: secure-v2
         run: npm test
