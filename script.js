@@ -1741,6 +1741,14 @@ async function deleteSelectedParticipants() {
 }
 
 // Renames are identity changes, not new gift assignments.
+// Firebase Realtime Database object keys cannot include . # $ / [ ].
+// Encode every Unicode code point as hex, separated by underscores, so
+// any participant name is safe as a rename-history key.
+function participantAliasKey(name) {
+    return 'n_' + Array.from(String(name || '').toLocaleLowerCase(),
+        char => char.codePointAt(0).toString(16)).join('_');
+}
+
 function resolveParticipantAlias(name, roster, aliases) {
     let current = String(name || '');
     const visited = new Set();
@@ -1750,7 +1758,9 @@ function resolveParticipantAlias(name, roster, aliases) {
         const aliasKey = current.toLowerCase();
         if (visited.has(aliasKey)) break;
         visited.add(aliasKey);
-        current = aliases?.[aliasKey] || '';
+        // Check the new safe encoding first, then any legacy plain-name key
+        // (for renames created before this fix).
+        current = aliases?.[participantAliasKey(aliasKey)] || aliases?.[aliasKey] || '';
     }
     return null;
 }
@@ -1824,7 +1834,7 @@ async function renameParticipant(input) {
             for (const key of Object.keys(aliases)) {
                 if (aliases[key] === original) aliases[key] = renamed;
             }
-            aliases[original.toLowerCase()] = renamed;
+            aliases[participantAliasKey(original)] = renamed;
             event.nameRenames = aliases;
             event.metadata.lastUpdated = new Date().toISOString();
             return event;
