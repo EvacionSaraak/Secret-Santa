@@ -16,8 +16,19 @@
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 </head>
 <body>
+    <!-- Non-interactive startup gate: visible before any application scripts run. -->
+    <div id="startupGate" class="startup-gate" role="status" aria-live="polite" aria-busy="true">
+        <div class="startup-card">
+            <div class="startup-santa" aria-hidden="true">🎅</div>
+            <div class="startup-spinner" aria-hidden="true"></div>
+            <h2>Preparing Secret Santa</h2>
+            <p id="startupStatus">Checking your saved session and event…</p>
+            <p class="startup-help hidden" id="startupHelp">Unable to verify your session. Please check your connection and reload.</p>
+            <button type="button" id="startupRetry" class="btn btn-light hidden">Retry</button>
+        </div>
+    </div>
     <!-- Name Entry Modal (shown on first load) -->
-    <div id="nameModal" class="custom-modal modal-fade-in">
+    <div id="nameModal" class="custom-modal modal-fade-in hidden">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden modal-scale-in">
                 <div class="modal-header bg-gradient text-white border-0 py-4">
@@ -32,7 +43,7 @@
                         <label for="userNameInput" class="form-label fw-semibold">
                             <i class="bi bi-person-circle me-2"></i>Your Name
                         </label>
-                        <input type="text" id="userNameInput" class="form-control form-control-lg rounded-3 shadow-sm" placeholder="Start typing your name..." autofocus autocomplete="off" />
+                        <input type="text" id="userNameInput" class="form-control form-control-lg rounded-3 shadow-sm" placeholder="Start typing your name..." autocomplete="off" aria-autocomplete="list" aria-controls="autocomplete-list-userNameInput" />
                     </div>
                     <button id="submitNameBtn" class="btn btn-primary btn-lg w-100 mb-3 rounded-3 py-3 shadow-sm">
                         <i class="bi bi-arrow-right-circle me-2"></i>Continue
