@@ -138,7 +138,7 @@ The application features a beautiful purple gradient interface where you can see
 
 As the event organizer, you have special admin access:
 
-**Login:** Click "Admin Login" button (top-right) and enter password: `SecretSanta2025!`
+**Login:** Click "Admin Login" and use the organizer password configured in the legacy `script.js` file. Note that this client-side password is visible to anyone visiting the public site.
 
 **What you can do:**
 - **View Participants**: Click "Show Participants" to see everyone in a table
@@ -150,7 +150,7 @@ As the event organizer, you have special admin access:
 - Clear all users (useful before the real event starts)
 - Change your name or any participant's name
 
-**Tip:** Change the admin password in `script.js` (line 17) for better security!
+**Security:** A client-side password does not protect administrator privileges. For secure administration use the separate server-backed `secure-v2` application.
 
 ### 📝 Managing Participants
 
