@@ -18,6 +18,98 @@ const ADMIN_NAME = 'ADMIN'; // Admin has special account and cannot be a partici
 const ADMIN_PASSWORD = 'SecretSanta2025!'; // Admin password (keep secret!)
 let isAdmin = false;
 
+// Public welcome-page copy, stored independently from picks in Firebase.
+const DEFAULT_WELCOME_CONTENT = Object.freeze({
+    icon: '🎁',
+    eyebrow: 'The holiday gift exchange',
+    title: 'A little Christmas mystery.',
+    subtitle: 'One gift. One surprise. Lots of cheer.',
+    description: 'Find your name below to discover who you’re gifting to.',
+    button: 'Open the gift exchange'
+});
+let welcomeContent = { ...DEFAULT_WELCOME_CONTENT };
+const WELCOME_FIELD_LIMITS = { icon: 16, eyebrow: 100, title: 130, subtitle: 180, description: 250, button: 70 };
+function sanitizeWelcomeContent(value) {
+    const cleaned = {};
+    for (const [key, fallback] of Object.entries(DEFAULT_WELCOME_CONTENT)) {
+        const str = typeof value?.[key] === 'string' ? value[key].trim() : '';
+        cleaned[key] = (str || fallback).slice(0, WELCOME_FIELD_LIMITS[key]);
+    }
+    return cleaned;
+}
+function getMatchingParticipantName(value) {
+    const target = String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+    return participants.find(name => name.toLocaleLowerCase() === target) || null;
+}
+function refreshNameSubmitButton() {
+    if (!submitNameBtn) return;
+    const valid = !!getMatchingParticipantName(userNameInput.value);
+    submitNameBtn.disabled = !valid;
+    submitNameBtn.setAttribute('aria-disabled', String(!valid));
+    document.getElementById('welcomeButtonLabel').textContent =
+        valid ? welcomeContent.button : 'Please find your name';
+}
+function applyWelcomeContent(value) {
+    const next = sanitizeWelcomeContent(value);
+    if (JSON.stringify(next) === JSON.stringify(welcomeContent)) {
+        refreshNameSubmitButton();
+        return;
+    }
+    welcomeContent = next;
+    const targets = {
+        icon: 'welcomeIcon', eyebrow: 'welcomeEyebrow', title: 'welcomeTitle',
+        subtitle: 'welcomeSubtitle', description: 'welcomeDescription'
+    };
+    for (const [key, id] of Object.entries(targets)) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = welcomeContent[key];
+    }
+    refreshNameSubmitButton();
+}
+function openWelcomeEditor() {
+    if (!isAdmin) return;
+    for (const key of Object.keys(DEFAULT_WELCOME_CONTENT)) {
+        const el = document.getElementById('editWelcome' + key[0].toUpperCase() + key.slice(1));
+        if (el) el.value = welcomeContent[key];
+    }
+    document.getElementById('welcomeEditorStatus').textContent = '';
+    document.getElementById('welcomeEditorModal').classList.remove('hidden');
+    document.getElementById('editWelcomeIcon').focus();
+}
+function closeWelcomeEditor() {
+    document.getElementById('welcomeEditorModal').classList.add('hidden');
+}
+async function saveWelcomeEditor(event) {
+    event.preventDefault();
+    if (!isAdmin || !firebaseInitialized || !database) {
+        alert('Administrator access and a Firebase connection are required.');
+        return;
+    }
+    const values = {};
+    for (const key of Object.keys(DEFAULT_WELCOME_CONTENT)) {
+        const value = document.getElementById('editWelcome' + key[0].toUpperCase() + key.slice(1)).value.trim();
+        if (!value || value.length > WELCOME_FIELD_LIMITS[key]) {
+            alert('Please check the ' + key + ' field.');
+            return;
+        }
+        values[key] = value;
+    }
+    const saveBtn = document.getElementById('saveWelcomeEditorBtn');
+    const status = document.getElementById('welcomeEditorStatus');
+    saveBtn.disabled = true;
+    status.textContent = 'Saving...';
+    try {
+        await database.ref('secretSanta/siteContent/welcome').set(values);
+        applyWelcomeContent(values);
+        closeWelcomeEditor();
+    } catch (error) {
+        console.error('Failed to update welcome page:', error);
+        status.textContent = 'Save failed: ' + error.message;
+    } finally {
+        saveBtn.disabled = false;
+    }
+}
+
 // Connection state
 let isConnected = false;
 
@@ -131,8 +223,10 @@ async function init() {
 
         // Do not trust old local assignments as a session check.
         const initialEvent = (await database.ref('secretSanta').once('value')).val();
+        applyWelcomeContent(initialEvent?.siteContent?.welcome);
         await loadParticipants();
         await loadBoxesFromFirebase();
+        refreshNameSubmitButton();
 
         // The DB roster is authoritative. A previous choice is recognized only
         // if the name still exists, regardless of whether they already picked.
@@ -297,9 +391,18 @@ function initializeAssignments() {
 
 function setupEventListeners() {
     submitNameBtn.addEventListener('click', handleNameSubmit);
-    userNameInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') handleNameSubmit();
+    userNameInput.addEventListener('input', refreshNameSubmitButton);
+    userNameInput.addEventListener('change', refreshNameSubmitButton);
+    userNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.defaultPrevented && !submitNameBtn.disabled) {
+            e.preventDefault();
+            handleNameSubmit();
+        }
     });
+    document.getElementById('editWelcomeContentBtn').addEventListener('click', openWelcomeEditor);
+    document.getElementById('cancelWelcomeEditorBtn').addEventListener('click', closeWelcomeEditor);
+    document.getElementById('welcomeEditorForm').addEventListener('submit', saveWelcomeEditor);
+    refreshNameSubmitButton();
     
     // Setup autocomplete for name input
     setupAutocompleteForInput(userNameInput);
@@ -465,6 +568,7 @@ function setupAutocompleteForInput(input) {
     function choose(name) {
         input.value = name;
         close();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
         input.focus();
     }
     function render() {
@@ -595,6 +699,7 @@ function handleAdminLogin() {
 }
 
 async function handleNameSubmit() {
+    if (submitNameBtn.disabled) return;
     const name = userNameInput.value.trim();
     console.log(`📝 Name submit clicked - input value: "${name}"`);
     
@@ -1077,6 +1182,7 @@ function updateBoxDisplay() {
 
 // React only to meaningful changes, not to logs or lastUpdated timestamps.
 function applyFirebaseEventState(eventState, listenerError) {
+    if (!listenerError) applyWelcomeContent(eventState?.siteContent?.welcome);
     if (listenerError) {
         isConnected = false;
         updateSyncStatus(false);
@@ -1131,6 +1237,7 @@ function applyFirebaseEventState(eventState, listenerError) {
     participants = nextParticipants;
     TOTAL_BOXES = nextCount;
     boxes = nextBoxes;
+    refreshNameSubmitButton();
     if (rosterChanged) {
         for (const name of [...selectedParticipantNames]) {
             if (!participants.includes(name)) selectedParticipantNames.delete(name);
