@@ -149,16 +149,13 @@ const syncStatus = document.querySelector('.sync-status');
  * @param {boolean} isAdminUser - Whether the user is an admin
  * @returns {boolean} True if the box should be hidden from the user, false otherwise
  */
-function shouldHideBoxFromUser(box, userName, isAdminUser) {
-    // Validate inputs
-    if (!box || !userName) return false;
-    
-    // Admin can see and interact with all boxes
-    if (isAdminUser) return false;
-    
-    // Hide boxes assigned to the current user (where they would gift to themselves)
-    // But don't hide if they've already picked this box (backward compatibility edge case)
-    return box.assigned === userName && box.picker !== userName;
+function shouldHideBoxFromUser(box, userName, isAdminUser, boxNumber) {
+    if (!box || !userName || isAdminUser) return false;
+    // Leave claimed boxes alone; the person's own selection must remain visible.
+    if (box.picker) return false;
+    // Show every unsafe hypothetical pick as an ordinary 'Claimed' box.
+    // The Firebase transaction independently enforces this on fresh state.
+    return !canParticipantClaimBox(boxNumber, userName, boxes, participants);
 }
 
 /**
@@ -980,13 +977,9 @@ async function handleBoxClick(boxNumber) {
     const box = boxes[boxNumber];
     if (!box) return;
     
-    // Prevent users from picking boxes where they would gift to themselves
-    // Note: This works in tandem with updateBoxDisplay(), which shows these boxes as "Claimed"
-    // to the user, so clicking them results in a silent return (no alert needed)
-    if (shouldHideBoxFromUser(box, currentUserName, isAdmin)) {
-        // Box is assigned to the current user - they cannot pick it
-        return;
-    }
+    // A pick that would strand anyone else appears indistinguishable from
+    // a claimed box, and cannot be clicked by this participant.
+    if (shouldHideBoxFromUser(box, currentUserName, isAdmin, boxNumber)) return;
     
     if (box.picker === currentUserName) {
         // User is clicking their own box
@@ -1154,7 +1147,7 @@ function updateBoxDisplay() {
                 // Regular users just see "Claimed"
                 displayBoxAsClaimed(boxElement, contentDiv, removeBtn);
             }
-        } else if (shouldHideBoxFromUser(box, currentUserName, isAdmin)) {
+        } else if (shouldHideBoxFromUser(box, currentUserName, isAdmin, i)) {
             // Box is assigned to current user - display as claimed to prevent self-gifting
             displayBoxAsClaimed(boxElement, contentDiv, removeBtn);
         } else {
