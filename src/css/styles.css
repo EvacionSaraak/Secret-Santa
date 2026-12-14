@@ -1196,3 +1196,27 @@ body {
 @media (prefers-reduced-motion: reduce) {
     .box, .btn, .custom-modal .btn, .modal-fade-in, .modal-scale-in { animation: none !important; transition: none !important; }
 }
+
+/* Name selection is required before the exchange button is usable. */
+#nameModal #submitNameBtn:disabled,
+#nameModal #submitNameBtn[aria-disabled="true"] {
+    background: #9aa49b !important;
+    color: #edf0ec !important;
+    border: 1px solid #bbc5b9 !important;
+    box-shadow: none !important;
+    opacity: .72;
+    filter: grayscale(.55);
+    cursor: not-allowed;
+    transform: none !important;
+    pointer-events: none;
+}
+#nameModal #submitNameBtn:disabled:hover {
+    background: #9aa49b !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+#welcomeEditorModal .modal-dialog { max-width: 530px; }
+#welcomeEditorModal .modal-content { overflow: hidden; }
+#welcomeEditorModal .modal-body { background: #fffdf7; }
+#welcomeEditorModal .form-control { display: block; width: 100%; }
+#welcomeEditorModal .form-label { display: block; font-weight: 650; }
