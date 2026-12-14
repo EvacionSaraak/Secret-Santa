@@ -10,6 +10,9 @@ const counts = { rebuild: 0, repaint: 0, modal: 0 };
 const context = {
   participants: ["Alice", "Bob", "Cara"],
   TOTAL_BOXES: 3,
+  isAdmin: true,
+  currentUserName: "ADMIN",
+  resolveParticipantAlias: () => null,
   boxes: {
     1: { picker: "", assigned: "Bob" },
     2: { picker: "", assigned: "Cara" },
