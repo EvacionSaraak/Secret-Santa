@@ -1425,13 +1425,13 @@ async function handleClearUsers() {
     if (!isAdmin) return;
     
     // Prompt for admin password
-    const password = prompt('⚠️ ADMIN PASSWORD REQUIRED\n\nEnter the admin password to clear all users:');
+    const password = prompt('⚠️ ADMIN PASSWORD REQUIRED\n\nEnter the admin password to clear all box selections:');
     if (password !== ADMIN_PASSWORD) {
         alert('❌ Incorrect password. Action cancelled.');
         return;
     }
     
-    if (!confirm('Are you sure you want to CLEAR ALL USERS? This will remove all pickers from all boxes but keep the gift assignments intact.\n\nThis is useful for clearing old test data before the real event.')) {
+    if (!confirm('Are you sure you want to CLEAR ALL BOX SELECTIONS? This will unclaim every box but preserve all participants and gift assignments.\n\nThis is useful for clearing old test data before the real event.')) {
         return;
     }
     
@@ -1448,7 +1448,7 @@ async function handleClearUsers() {
     });
     
     updateBoxDisplay();
-    alert('✅ All users have been cleared!');
+    alert('All box selections have been cleared. Participant names and gift assignments are unchanged.');
 }
 
 // Handle scramble button - reshuffles box assignments (admin only)
