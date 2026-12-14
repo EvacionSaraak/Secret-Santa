@@ -51,7 +51,7 @@ function renderParticipant(state){
   if(mine)$("myAssignment").textContent="You picked Box "+mine.number+". Your recipient is "+mine.assigned+". Keep it a surprise!";
   for(const box of state.boxes){
     const btn=make("button","giftBox",box.pickedBy===state.viewer?"Your box":box.claimed?"Claimed":"Box "+box.number);
-    btn.type="button";btn.disabled=!!mine||box.claimed;
+    btn.type="button";btn.disabled=!!mine||box.claimed||box.available===false;
     if(box.claimed)btn.classList.add("claimed");
     if(box.pickedBy===state.viewer)btn.classList.add("yours");
     btn.setAttribute("aria-label","Box "+box.number+", "+(box.claimed?"claimed":"available"));
