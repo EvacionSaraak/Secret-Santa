@@ -1,3 +1,5 @@
+> **Security notice (December 2026):** The original GitHub Pages/Firebase app below is a legacy implementation with a public client-side administrator password and insecure assignment handling. Do **not** reuse it for a new gift exchange. See [Secure v2](secure-v2/README.md) for the replacement with server-side access control, private assignments, and an organizer reset/repopulate workflow. The replacement requires separate Cloudflare deployment; the old site and its stored Firebase data have not been reset.
+
 # 🎅 Secret Santa Box Picker
 
 A fun and easy way to organize your Secret Santa gift exchange! Pick a box, discover who you're gifting to, and enjoy the surprise with your friends and family.
