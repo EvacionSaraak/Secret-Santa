@@ -358,6 +358,19 @@ function setupEventListeners() {
             return;
         }
 
+            if (e.target.closest('#toggleBatchAddBtn')) {
+                const batch = document.getElementById('batchAddPanel');
+                if (batch) {
+                    batch.classList.toggle('hidden');
+                    e.target.closest('#toggleBatchAddBtn').setAttribute('aria-expanded', String(!batch.classList.contains('hidden')));
+                }
+                return;
+            }
+            if (e.target.closest('#batchAddParticipantsBtn')) {
+                const input = document.getElementById('batchParticipantsInput');
+                if (input && input.value.trim()) batchAddParticipants(input.value);
+                return;
+            }
             // Handle add participant button clicks
             if (e.target.closest('#addParticipantBtn')) {
                 const input = document.getElementById('newParticipantInput');
@@ -1501,6 +1514,13 @@ function showParticipants() {
         html += '<input type="text" id="newParticipantInput" class="form-control" placeholder="Enter new participant name..." />';
         html += '<button class="btn btn-success" id="addParticipantBtn"><i class="bi bi-plus-circle"></i> Add Participant</button>';
         html += '</div>';
+        html += '<button type="button" class="btn btn-outline-success btn-sm mt-3" id="toggleBatchAddBtn" aria-expanded="false" aria-controls="batchAddPanel"><i class="bi bi-people-fill"></i> Batch Add Participants</button>';
+        html += '<div id="batchAddPanel" class="mt-2 hidden">';
+        html += '<label class="form-label" for="batchParticipantsInput">Paste names (one per line, or comma-separated)</label>';
+        html += '<textarea id="batchParticipantsInput" class="form-control" rows="5" placeholder="Alice Smith&#10;Bob Jones&#10;Carol Davis"></textarea>';
+        html += '<button type="button" class="btn btn-success mt-2" id="batchAddParticipantsBtn"><i class="bi bi-person-plus"></i> Add All New Names</button>';
+        html += '<p class="small text-muted mt-2">Duplicates already in the list or repeated in your paste are skipped. All box assignments reset once.</p>';
+        html += '</div>';
         html += '<small class="text-muted mt-2 d-block"><i class="bi bi-info-circle"></i> Adding or removing participants will reinitialize all box assignments.</small>';
         html += '</div>';
     }
@@ -1640,6 +1660,58 @@ async function deleteSelectedParticipants() {
         updateBoxDisplay();
         showParticipants();
         alert('Deletion failed: ' + error.message);
+    }
+}
+
+// Add a pasted roster in one transaction-like operation, not one save per name.
+async function batchAddParticipants(text) {
+    if (!isAdmin) return;
+    const incoming = String(text || '').split(/[\r\n,]+/)
+        .map(name => toCamelCase(name.trim().replace(/\s+/g, ' ')))
+        .filter(Boolean);
+    const existing = new Set(participants.map(name => name.toLocaleLowerCase()));
+    const fresh = [];
+    let skipped = 0;
+    for (const name of incoming) {
+        const key = name.toLocaleLowerCase();
+        if (existing.has(key)) { skipped++; continue; }
+        existing.add(key);
+        fresh.push(name);
+    }
+    if (!fresh.length) {
+        alert('No new names to add. ' + skipped + ' duplicate entr' + (skipped === 1 ? 'y was' : 'ies were') + ' skipped.');
+        return;
+    }
+    const summary = 'Add ' + fresh.length + ' new participant(s)?' +
+        (skipped ? '\n\n' + skipped + ' duplicate name(s) will be skipped.' : '') +
+        '\n\nAll existing box picks and assignments will be cleared and regenerated ONCE.';
+    if (!confirm(summary)) return;
+    const button = document.getElementById('batchAddParticipantsBtn');
+    if (button) button.disabled = true;
+    const previousParticipants = [...participants];
+    const previousBoxes = structuredClone(boxes);
+    try {
+        participants = [...participants, ...fresh];
+        TOTAL_BOXES = participants.length;
+        initializeAssignments();
+        const success = await saveBoxesToFirebase('add-participant', currentUserName, {
+            participantNames: fresh, totalParticipants: TOTAL_BOXES, bulk: true
+        });
+        if (!success) throw new Error('Firebase did not confirm the updated list');
+        updateBoxDisplay();
+        showParticipants();
+        alert(fresh.length + ' participant(s) added.' +
+            (skipped ? '\n' + skipped + ' duplicate(s) skipped.' : '') +
+            '\nAll box assignments were regenerated.');
+    } catch (error) {
+        participants = previousParticipants;
+        TOTAL_BOXES = participants.length;
+        boxes = previousBoxes;
+        updateBoxDisplay();
+        showParticipants();
+        alert('Batch add failed: ' + error.message);
+    } finally {
+        if (button && button.isConnected) button.disabled = false;
     }
 }
 
