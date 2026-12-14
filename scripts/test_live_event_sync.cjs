@@ -44,7 +44,7 @@ claimed.boxes[2].picker = "Bob";
 send(claimed);
 assert.equal(counts.repaint, 1);
 assert.equal(counts.rebuild, 0);
-assert.equal(counts.modal, 1);
+assert.equal(counts.modal, 0); // Participant modal is closed in this test fixture.
 // Participant removed: use a fresh shorter grid, pruning selection.
 send({ metadata: { participants: ["Alice", "Cara"], totalBoxes: 2 },
   boxes: { 1: { picker: "", assigned: "Cara" }, 2: { picker: "", assigned: "Alice" } } });
