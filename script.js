@@ -450,6 +450,7 @@ function setupEventListeners() {
     clearUsersBtn.addEventListener('click', handleClearUsers);
     scrambleBtn.addEventListener('click', handleScramble);
     resetRepopulateBtn.addEventListener('click', handleResetAndRepopulate);
+    document.getElementById('auditNamesBoxesBtn').addEventListener('click', auditStoredNamesAndBoxes);
     showParticipantsBtn.addEventListener('click', showParticipants);
     closeParticipantsBtn.addEventListener('click', () => {
         participantsModal.classList.add('hidden');
@@ -1048,7 +1049,7 @@ async function handleBoxClick(boxNumber) {
         // Box is taken by someone else
         if (isAdmin) {
             // Admin can remove the claim
-            if (confirm(`This box is selected by ${box.picker}\nAssigned: ${box.assigned}\n\nDo you want to remove ${box.picker} from this box?`)) {
+            if (confirm(`This box is selected by ${box.picker}\nAssigned: ${escapeHtml(box.assigned)}\n\nDo you want to remove ${box.picker} from this box?`)) {
                 boxes[boxNumber].picker = '';
                 await saveBoxesToFirebase('admin-remove-box', currentUserName, {
                     boxNumber,
@@ -1127,7 +1128,7 @@ function updateBoxDisplay() {
             boxElement.classList.add('selected');
             contentDiv.innerHTML = `
                 <div class="box-picker">You picked this!</div>
-                <div class="box-assigned">🎁 Gift to: <strong>${box.assigned}</strong></div>
+                <div class="box-assigned">🎁 Gift to: <strong>${escapeHtml(box.assigned)}</strong></div>
             `;
             // Make box wider if name is long
             if (box.assigned && box.assigned.length > LONG_NAME_THRESHOLD) {
@@ -1141,8 +1142,8 @@ function updateBoxDisplay() {
             if (isAdmin) {
                 // Admin sees picker and assignment
                 contentDiv.innerHTML = `
-                    <div class="box-picker">Picker: ${box.picker}</div>
-                    <div class="box-assigned">Assigned: ${box.assigned}</div>
+                    <div class="box-picker">Picker: ${escapeHtml(box.picker)}</div>
+                    <div class="box-assigned">Assigned: ${escapeHtml(box.assigned)}</div>
                 `;
                 // Make box wider if names are long
                 if ((box.picker && box.picker.length > LONG_NAME_THRESHOLD) || (box.assigned && box.assigned.length > LONG_NAME_THRESHOLD)) {
@@ -1162,7 +1163,7 @@ function updateBoxDisplay() {
             
             if (isAdmin) {
                 // Admin sees who will be assigned
-                contentDiv.innerHTML = `<div class="box-available">Available<br><small>Assigned: ${box.assigned}</small></div>`;
+                contentDiv.innerHTML = `<div class="box-available">Available<br><small>Assigned: ${escapeHtml(box.assigned)}</small></div>`;
                 // Make box wider if name is long
                 if (box.assigned && box.assigned.length > LONG_NAME_THRESHOLD) {
                     boxElement.classList.add('box-wide');
@@ -1737,6 +1738,65 @@ async function deleteSelectedParticipants() {
         updateBoxDisplay();
         showParticipants();
         alert('Deletion failed: ' + error.message);
+    }
+}
+
+// Read-only validation of the currently stored event. Names are DATA, not keys:
+// dots, apostrophes, brackets, hash signs and slashes are valid in names.
+function inspectEventNameData(event) {
+    const issues = [];
+    const roster = Array.isArray(event?.metadata?.participants) ? event.metadata.participants : [];
+    const savedBoxes = event?.boxes || {};
+    const rosterSet = new Set(roster);
+    const seen = new Set();
+    roster.forEach((name,index) => {
+        if (typeof name !== 'string' || !name.trim()) {
+            issues.push('Participant #' + (index + 1) + ' has a blank or invalid name');
+            return;
+        }
+        const key=name.toLocaleLowerCase();
+        if (seen.has(key)) issues.push('Duplicate participant: ' + name);
+        seen.add(key);
+    });
+    if (Object.keys(savedBoxes).length !== roster.length) {
+        issues.push('Participant count (' + roster.length + ') differs from box count (' + Object.keys(savedBoxes).length + ')');
+    }
+    const pickerSeen = new Set();
+    for (const [boxNumber,box] of Object.entries(savedBoxes)) {
+        if (!/^[1-9]\d*$/.test(boxNumber)) issues.push('Unusual box identifier: ' + boxNumber);
+        if (!box || typeof box !== 'object') {issues.push('Invalid box record #' + boxNumber);continue;}
+        if (!rosterSet.has(box.assigned)) issues.push('Box ' + boxNumber + ' has an unknown recipient');
+        if (box.picker) {
+            if (!rosterSet.has(box.picker)) issues.push('Box ' + boxNumber + ' has an unknown picker');
+            if (pickerSeen.has(box.picker)) issues.push('Multiple boxes picked by ' + box.picker);
+            pickerSeen.add(box.picker);
+            if (box.picker === box.assigned) issues.push('Box ' + boxNumber + ' is a self-assignment');
+        }
+    }
+    // Check the only place participant names have historically been used as
+    // Firebase path keys. Values can contain arbitrary punctuation safely.
+    for (const aliasKey of Object.keys(event?.nameRenames || {})) {
+        if (/[.#$\/\[\]]/.test(aliasKey)) issues.push('Invalid legacy alias key detected');
+    }
+    return issues;
+}
+
+async function auditStoredNamesAndBoxes() {
+    if (!isAdmin || !firebaseInitialized || !database) return;
+    const button = document.getElementById('auditNamesBoxesBtn');
+    if (button) button.disabled = true;
+    try {
+        const snapshot = await database.ref('secretSanta').once('value');
+        const issues = inspectEventNameData(snapshot.val());
+        alert(issues.length
+            ? 'Name and box audit found ' + issues.length + ' potential issue(s):\n\n' + issues.slice(0,20).join('\n') +
+              (issues.length > 20 ? '\n...more issues omitted.' : '') +
+              '\n\nNo data was changed.'
+            : 'Name and box audit passed.\n\nParticipant names and existing box assignments were left unchanged.');
+    } catch (error) {
+        alert('Could not read Firebase for the audit: ' + error.message);
+    } finally {
+        if (button) button.disabled = false;
     }
 }
 
