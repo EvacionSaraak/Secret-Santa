@@ -5,12 +5,14 @@ on:
       - 'secure-v2/**'
       - 'script.js'
       - 'firebase-integration.js'
+      - 'scripts/test_live_event_sync.cjs'
       - '.github/workflows/secure-santa-checks.yml'
   pull_request:
     paths:
       - 'secure-v2/**'
       - 'script.js'
       - 'firebase-integration.js'
+      - 'scripts/test_live_event_sync.cjs'
   workflow_dispatch:
 jobs:
   smoke:
