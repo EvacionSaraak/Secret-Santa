@@ -801,3 +801,119 @@ body {
         margin-left: 100%;
     }
 }
+
+
+/* Startup view is present in the initial HTML, before script.js loads.
+   Its stacking order blocks all login and box interactions until verified. */
+.startup-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 25000;
+    background: radial-gradient(circle at 20% 12%, #243b8c, transparent 45%),
+                linear-gradient(145deg, #151b3b, #271d42);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    color: #fff;
+}
+.startup-card {
+    width: min(100%, 390px);
+    padding: 44px 30px;
+    text-align: center;
+    border: 1px solid rgba(255,255,255,.17);
+    border-radius: 24px;
+    background: rgba(255,255,255,.09);
+    box-shadow: 0 24px 72px rgba(0,0,0,.25);
+}
+.startup-card h2 { font-size: 1.45rem; font-weight: 750; margin: 0 0 12px; color: #fff; }
+.startup-card p { color: #dcdff5; line-height: 1.5; margin-bottom: 0; }
+.startup-santa { font-size: 3.2rem; margin-bottom: 18px; }
+.startup-spinner {
+    width: 42px;
+    height: 42px;
+    border: 4px solid rgba(255,255,255,.22);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.85s linear infinite;
+    margin: 0 auto 24px;
+}
+.startup-help { margin-top: 12px; font-size: .85rem; }
+#startupRetry { margin-top: 22px; min-width: 125px; }
+@media (prefers-reduced-motion: reduce) {
+    .startup-spinner { animation-duration: 2s; }
+}
+
+/* Keep the welcome form and its name suggestions aligned and readable. */
+#nameModal .modal-dialog { width: min(100%, 475px); max-width: 475px; }
+#nameModal .modal-content { overflow: visible; border-radius: 17px; }
+#nameModal .modal-header { border-radius: 17px 17px 0 0; }
+#nameModal .modal-body { border-radius: 0 0 17px 17px; }
+#nameModal .autocomplete-container {
+    position: relative;
+    margin-bottom: 18px !important;
+}
+#nameModal .autocomplete-container .form-label,
+#changeNameModal .autocomplete-container .form-label {
+    display: block;
+    position: static;
+    width: 100%;
+    margin-bottom: 10px !important;
+    line-height: 1.4;
+}
+.autocomplete-container .autocomplete-preview { display: none !important; }
+#nameModal .autocomplete-container .form-control,
+#changeNameModal .autocomplete-container .form-control {
+    display: block;
+    width: 100%;
+    position: relative;
+    z-index: 1;
+    background: #fff;
+    color: #18243b;
+    border-radius: 10px;
+    box-sizing: border-box;
+}
+#nameModal .autocomplete-items,
+#changeNameModal .autocomplete-items {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    display: block;
+    background: #fff;
+    border: 1px solid #d8dfef;
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 8px 16px rgba(16, 28, 64, .09);
+    max-height: 212px;
+    overflow-y: auto;
+    animation: none;
+    margin-top: 3px;
+    z-index: 3;
+}
+#nameModal .autocomplete-items:empty,
+#changeNameModal .autocomplete-items:empty { display: none; }
+#nameModal .autocomplete-item,
+#changeNameModal .autocomplete-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid #eff2f7;
+    padding: 12px 14px;
+    font-size: 1rem;
+    font-weight: 500;
+    background: #fff;
+    color: #172b49;
+    border-radius: 0;
+    transform: none;
+    box-shadow: none;
+}
+#nameModal .autocomplete-item:hover,
+#nameModal .autocomplete-active,
+#changeNameModal .autocomplete-item:hover,
+#changeNameModal .autocomplete-active {
+    background: #eef1ff;
+    color: #2d3fa1;
+    transform: none;
+}
+#nameModal #submitNameBtn { margin-top: 6px; }
