@@ -48,6 +48,14 @@ export default {
   }
 };
 
+// Prevent the final unclaimed participant from being stranded with their own name.
+function wouldStrandLastParticipant(event, claimant, index) {
+  const remaining = event.people.map(p => p.name).filter(name => !event.boxes.some(b => b.picker === name) && name !== claimant);
+  if (remaining.length !== 1) return false;
+  const left = event.boxes.filter((box, i) => !box.picker && i !== index);
+  return left.length === 1 && left[0].assigned === remaining[0];
+}
+
 export class SecureSantaRoom {
   constructor(state, env) { this.ctx = state; this.env = env; }
   async session(request) {
@@ -122,6 +130,7 @@ export class SecureSantaRoom {
           viewer: admin ? "ADMIN" : session.name,
           boxes: event.boxes.map((b, i) => ({
             number: i + 1, claimed: !!b.picker,
+            available: !b.picker && (admin || (b.assigned !== session.name && !wouldStrandLastParticipant(event, session.name, i))),
             pickedBy: admin ? b.picker : (b.picker === session.name ? b.picker : null),
             assigned: admin ? b.assigned : (b.picker === session.name ? b.assigned : null)
           }))
@@ -141,6 +150,7 @@ export class SecureSantaRoom {
           if (own) return { error: "You have already selected a box" };
           if (box.picker) return { error: "This box is already claimed" };
           if (box.assigned === session.name) return { error: "You cannot give a gift to yourself" };
+          if (wouldStrandLastParticipant(event, session.name, number - 1)) return { error: "This choice would leave the final participant with their own name. Choose another box." };
           box.picker = session.name;
           await txn.put("event", event);
           return { success: true, assigned: box.assigned };
