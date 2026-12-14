@@ -10,6 +10,7 @@ let currentUserName = '';
 let participants = []; // Array of participant names loaded from participants.txt
 let boxes = {}; // { boxNumber: { picker: userName, assigned: assignedName } }
 let TOTAL_BOXES = 0; // Will be set to participants.length
+const selectedParticipantNames = new Set();
 
 // Admin configuration
 const ADMIN_NAME = 'ADMIN'; // Admin has special account and cannot be a participant
@@ -320,16 +321,21 @@ function setupEventListeners() {
     // Event delegation for dynamically added participant management UI
     const participantsTableContainer = document.getElementById('participantsTableContainer');
     if (participantsTableContainer) {
-        // Handle remove participant button clicks
-        participantsTableContainer.addEventListener('click', (e) => {
-            if (e.target.closest('.remove-participant-btn')) {
-                const button = e.target.closest('.remove-participant-btn');
-                const participantName = button.getAttribute('data-participant-name');
-                if (participantName) {
-                    removeParticipant(participantName);
-                }
-            }
-            
+        if (e.target.closest('#selectAllParticipantsBtn')) {
+            participants.forEach(name => selectedParticipantNames.add(name));
+            showParticipants();
+            return;
+        }
+        if (e.target.closest('#deselectAllParticipantsBtn')) {
+            selectedParticipantNames.clear();
+            showParticipants();
+            return;
+        }
+        if (e.target.closest('#deleteSelectedParticipantsBtn')) {
+            deleteSelectedParticipants();
+            return;
+        }
+
             // Handle add participant button clicks
             if (e.target.closest('#addParticipantBtn')) {
                 const input = document.getElementById('newParticipantInput');
@@ -343,6 +349,15 @@ function setupEventListeners() {
             }
         });
         
+        participantsTableContainer.addEventListener('change', e => {
+            if (!isAdmin || !e.target.matches('.participant-select-checkbox')) return;
+            const name = e.target.getAttribute('data-participant-name');
+            if (!participants.includes(name)) return;
+            if (e.target.checked) selectedParticipantNames.add(name);
+            else selectedParticipantNames.delete(name);
+            updateParticipantBulkControls();
+        });
+
         // Handle Enter key in add participant input
         participantsTableContainer.addEventListener('keypress', (e) => {
             if (e.target.id === 'newParticipantInput' && e.key === 'Enter') {
@@ -1415,9 +1430,19 @@ function showParticipants() {
         html += '</div>';
     }
     
+    if (isAdmin) {
+        html += '<div class="d-flex flex-wrap align-items-center gap-2 mb-3" role="group" aria-label="Participant bulk actions">';
+        html += '<button type="button" class="btn btn-outline-primary btn-sm" id="selectAllParticipantsBtn"><i class="bi bi-check2-square"></i> Select All</button>';
+        html += '<button type="button" class="btn btn-outline-secondary btn-sm" id="deselectAllParticipantsBtn"><i class="bi bi-square"></i> Deselect All</button>';
+        html += '<button type="button" class="btn btn-danger btn-sm" id="deleteSelectedParticipantsBtn" disabled><i class="bi bi-trash"></i> Delete Selected</button>';
+        html += '<span class="ms-auto small text-muted" id="selectedParticipantsCount" aria-live="polite">0 selected</span>';
+        html += '</div>';
+    }
+
     // Create Bootstrap table
     html += '<table class="table table-striped table-hover">';
     html += '<thead class="table-light"><tr>';
+    if (isAdmin) html += '<th scope="col" class="text-center">Select</th>';
     html += '<th scope="col" class="text-center">#</th>';
     html += '<th scope="col">Participant Name</th>';
     
@@ -1425,7 +1450,6 @@ function showParticipants() {
         html += '<th scope="col" class="text-center">Box Picked</th>';
         html += '<th scope="col">Gifting To</th>';
         html += '<th scope="col" class="text-center">Status</th>';
-        html += '<th scope="col" class="text-center">Actions</th>';
     }
     
     html += '</tr></thead><tbody>';
@@ -1442,22 +1466,16 @@ function showParticipants() {
         // Highlight row for non-pickers in admin view
         const rowClass = isAdmin && !details.hasPicked ? 'table-warning' : '';
         html += `<tr class="${rowClass}">`;
+        if (isAdmin) {
+            const checked = selectedParticipantNames.has(participant) ? ' checked' : '';
+            html += `<td class="text-center"><input type="checkbox" class="form-check-input participant-select-checkbox" data-participant-name="${escapeHtml(participant)}" aria-label="Select ${escapeHtml(participant)}"${checked}></td>`;
+        }
         html += `<td class="text-center">${index + 1}</td>`;
         html += `<td>${escapeHtml(participant)}</td>`;
         
         if (isAdmin) {
             html += `<td class="text-center"><span class="badge ${details.boxNumber === '-' ? 'bg-secondary' : 'bg-primary'}">${escapeHtml(details.boxNumber)}</span></td>`;
             html += `<td>${escapeHtml(details.giftingTo)}</td>`;
-            html += `<td class="text-center">`;
-            if (details.hasPicked) {
-                html += '<span class="badge bg-success" aria-label="Picked"><i class="bi bi-check-circle" aria-hidden="true"></i> Picked</span>';
-            } else {
-                html += '<span class="badge bg-warning text-dark" aria-label="Not Picked"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Not Picked</span>';
-            }
-            html += '</td>';
-            html += `<td class="text-center">`;
-            html += `<button class="btn btn-sm btn-danger remove-participant-btn" data-participant-name="${escapeHtml(participant)}"><i class="bi bi-trash"></i> Remove</button>`;
-            html += `</td>`;
         }
         
         html += '</tr>';
@@ -1477,6 +1495,7 @@ function showParticipants() {
     }
     
     tableContainer.innerHTML = html;
+    updateParticipantBulkControls();
     
     // Show/hide download button for admin
     if (downloadNonPickersBtn) {
@@ -1488,6 +1507,58 @@ function showParticipants() {
     }
     
     participantsModal.classList.remove('hidden');
+}
+
+function updateParticipantBulkControls() {
+    if (!isAdmin) return;
+    for (const name of [...selectedParticipantNames]) {
+        if (!participants.includes(name)) selectedParticipantNames.delete(name);
+    }
+    const count = selectedParticipantNames.size;
+    const label = document.getElementById('selectedParticipantsCount');
+    const button = document.getElementById('deleteSelectedParticipantsBtn');
+    if (label) label.textContent = count + ' selected';
+    if (button) {
+        button.disabled = count === 0;
+        button.innerHTML = '<i class="bi bi-trash"></i> Delete Selected' + (count ? ' (' + count + ')' : '');
+    }
+}
+
+async function deleteSelectedParticipants() {
+    if (!isAdmin || !selectedParticipantNames.size) return;
+    const names = participants.filter(name => selectedParticipantNames.has(name));
+    if (!names.length) return;
+    const previouslyPicked = names.filter(name => getParticipantBoxDetails(name).hasPicked).length;
+    const warning = 'Delete ' + names.length + ' selected participant(s)?' +
+        (previouslyPicked ? '\n\n' + previouslyPicked + ' selected participant(s) have already picked a box.' : '') +
+        '\n\nAll existing box selections will be cleared and all remaining assignments regenerated. This cannot be undone.';
+    if (!confirm(warning)) return;
+    const actionButton = document.getElementById('deleteSelectedParticipantsBtn');
+    if (actionButton) actionButton.disabled = true;
+    const priorParticipants = [...participants], priorBoxes = structuredClone(boxes);
+    try {
+        const removed = new Set(names);
+        participants = participants.filter(name => !removed.has(name));
+        TOTAL_BOXES = participants.length;
+        boxes = {};
+        initializeAssignments();
+        const success = await saveBoxesToFirebase('remove-participant', currentUserName, {
+            participantNames: names, totalParticipants: TOTAL_BOXES, bulk: true
+        });
+        if (!success) throw new Error('Firebase did not confirm the update');
+        selectedParticipantNames.clear();
+        updateBoxDisplay();
+        showParticipants();
+        alert(names.length + ' participants deleted. Remaining assignments have been regenerated.');
+    } catch (error) {
+        participants = priorParticipants;
+        TOTAL_BOXES = priorParticipants.length;
+        boxes = priorBoxes;
+        console.error('Unable to delete selected participants', error);
+        updateBoxDisplay();
+        showParticipants();
+        alert('Deletion failed: ' + error.message);
+    }
 }
 
 // Add a new participant (admin only)
