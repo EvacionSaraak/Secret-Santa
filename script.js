@@ -83,73 +83,84 @@ function displayBoxAsClaimed(boxElement, contentDiv, removeBtn) {
     if (removeBtn) removeBtn.classList.add('hidden');
 }
 
-// Initialize
+// Block the UI until Firebase and the saved participant identity are verified.
+const startupGate = document.getElementById('startupGate');
+const startupStatus = document.getElementById('startupStatus');
+let startupHandlersReady = false;
+function setStartupStatus(message) {
+    if (startupStatus) startupStatus.textContent = message;
+}
+function showStartupError(error) {
+    console.error('Secret Santa startup failed:', error);
+    setStartupStatus('Unable to verify your saved session.');
+    const help = document.getElementById('startupHelp');
+    const retry = document.getElementById('startupRetry');
+    if (help) {
+        help.textContent = error?.message || 'Check your connection and reload.';
+        help.classList.remove('hidden');
+    }
+    if (retry) retry.classList.remove('hidden');
+}
+function finishStartup() {
+    if (startupGate) {
+        startupGate.setAttribute('aria-busy', 'false');
+        startupGate.classList.add('hidden');
+    }
+}
+
+// Initialize: do not reveal either application view until verification finishes.
 async function init() {
-    console.log('🎅 === SECRET SANTA APPLICATION STARTING ===');
-    
     try {
-        // Initialize Firebase
-        console.log('🔥 Initializing Firebase...');
-        initializeFirebase();
-    } catch (error) {
-        console.error('❌ Firebase initialization failed:', error);
-    }
-    
-    try {
-        // Load participants from file
-        console.log('📂 Loading participants from file...');
-        await loadParticipants();
-        console.log(`✅ Loaded ${participants.length} participants`);
-    } catch (error) {
-        console.error('❌ Failed to load participants:', error);
-        alert('Failed to load participants list. The app may not work correctly.');
-    }
-    
-    try {
-        // Load saved state from Firebase (if available)
-        console.log('💾 Loading saved state from Firebase...');
-        await loadBoxesFromFirebase();
-    } catch (error) {
-        console.error('❌ Failed to load from Firebase:', error);
-    }
-    
-    try {
-        // Check if user already has a name stored
-        const storedName = localStorage.getItem('secretSantaUserName');
-        console.log(`🔍 Checking localStorage for saved name: ${storedName || 'none'}`);
-        
-        if (storedName) {
-            currentUserName = storedName;
-            isAdmin = (storedName === ADMIN_NAME); // Check if ADMIN account
-            console.log(`👤 User found in storage: ${storedName} (Admin: ${isAdmin})`);
-            showMainContent();
-            connectToFirebase();
-        } else {
-            console.log('👤 No saved user - showing name modal');
+        if (!startupHandlersReady) {
+            const retry = document.getElementById('startupRetry');
+            if (retry) retry.addEventListener('click', () => window.location.reload());
+            setupEventListeners();
+            startupHandlersReady = true;
         }
+        setStartupStatus('Connecting to Secret Santa...');
+        initializeFirebase();
+        if (!firebaseInitialized || !database) {
+            throw new Error('Firebase is unavailable. Check the network and reload.');
+        }
+
+        // Anonymous sign-in is needed before reads on projects with auth rules.
+        setStartupStatus('Verifying the current event...');
+        const signedIn = await signInAnonymously();
+        if (!signedIn) throw new Error('Firebase authentication failed. Please retry.');
+
+        // Do not trust old local assignments as a session check.
+        await database.ref('secretSanta').once('value');
+        await loadParticipants();
+        await loadBoxesFromFirebase();
+
+        // The DB roster is authoritative. A previous choice is recognized only
+        // if the name still exists, regardless of whether they already picked.
+        const savedName = localStorage.getItem('secretSantaUserName');
+        const existing = savedName && participants.find(name =>
+            name.toLowerCase() === savedName.trim().toLowerCase()
+        );
+        if (existing) {
+            currentUserName = existing;
+            isAdmin = false;
+            setStartupStatus('Restoring your saved selection...');
+            generateBoxes();
+            showMainContent();
+        } else {
+            // A stored ADMIN label is not proof of administrative authorization.
+            if (savedName) localStorage.removeItem('secretSantaUserName');
+            currentUserName = '';
+            isAdmin = false;
+            mainContent.classList.add('hidden');
+            nameModal.classList.remove('hidden');
+            generateBoxes();
+        }
+        finishStartup();
     } catch (error) {
-        console.error('❌ Failed to check stored user:', error);
+        // Fail closed: do not show a possibly stale or partially loaded event.
+        nameModal.classList.add('hidden');
+        mainContent.classList.add('hidden');
+        showStartupError(error);
     }
-    
-    try {
-        // Setup event listeners
-        console.log('🎧 Setting up event listeners...');
-        setupEventListeners();
-        console.log('✅ Event listeners setup complete');
-    } catch (error) {
-        console.error('❌ CRITICAL: Failed to setup event listeners:', error);
-        alert('Failed to setup event listeners. Buttons may not work. Error: ' + error.message);
-    }
-    
-    try {
-        // Generate boxes
-        console.log('📦 Generating boxes...');
-        generateBoxes();
-    } catch (error) {
-        console.error('❌ Failed to generate boxes:', error);
-    }
-    
-    console.log('🎅 === INITIALIZATION COMPLETE ===');
 }
 
 // Helper function to convert name to Camel Case
@@ -410,170 +421,72 @@ function setupEventListeners() {
     }
 }
 
-// Setup autocomplete functionality for any input element
+// Autocomplete suggestions stay in normal document flow, so they cannot
+// overlap the label, typed text or Continue button.
 function setupAutocompleteForInput(input) {
-    console.log(`🔧 Setting up autocomplete for input: ${input.id}`);
-    console.log(`📊 Participants loaded: ${participants.length} names`);
-    
-    let currentFocus = -1;
-    
-    // Create autocomplete container
-    const autocompleteDiv = document.createElement('div');
-    autocompleteDiv.className = 'autocomplete-items';
-    autocompleteDiv.id = `autocomplete-list-${input.id}`;
-    input.parentNode.appendChild(autocompleteDiv);
-    console.log(`✅ Created autocomplete dropdown container: autocomplete-list-${input.id}`);
-    
-    // Create preview element for translucent auto-fill
-    const previewDiv = document.createElement('div');
-    previewDiv.className = 'autocomplete-preview';
-    previewDiv.id = `autocomplete-preview-${input.id}`;
-    input.parentNode.insertBefore(previewDiv, input);
-    console.log(`✅ Created preview element: autocomplete-preview-${input.id}`);
-    
-    // Function to update preview text
-    function updatePreview(inputValue) {
-        if (!inputValue) {
-            previewDiv.textContent = '';
-            return;
-        }
-        
-        // Find the best matching participant (starting with the input)
-        // Note: Uses startsWith() for more relevant preview (only shows completion for prefix matches)
-        const matches = participants.filter(name => 
-            name.toLowerCase().startsWith(inputValue.toLowerCase())
-        );
-        
-        console.log(`🔍 Preview search for "${inputValue}": found ${matches.length} matches`);
-        
-        if (matches.length > 0) {
-            const bestMatch = matches[0];
-            // Show the remaining part of the match
-            const previewText = bestMatch.substring(inputValue.length);
-            previewDiv.textContent = inputValue + previewText;
-            console.log(`💡 Preview showing: "${bestMatch}"`);
-        } else {
-            previewDiv.textContent = '';
-            console.log(`⚠️ No preview matches found`);
-        }
+    const container = input.closest('.autocomplete-container');
+    if (!container) return;
+    const list = document.createElement('div');
+    list.className = 'autocomplete-items';
+    list.id = 'autocomplete-list-' + input.id;
+    list.setAttribute('role', 'listbox');
+    container.appendChild(list);
+    let active = -1;
+    let options = [];
+    function close() {
+        active = -1;
+        options = [];
+        list.replaceChildren();
+        input.removeAttribute('aria-activedescendant');
     }
-    
-    input.addEventListener('input', function() {
-        const val = this.value.trim();
-        console.log(`⌨️ Input event - value: "${val}"`);
-        
-        closeList(input);
-        updatePreview(val);
-        if (!val) {
-            console.log(`⚠️ Empty input - skipping dropdown`);
-            return;
-        }
-        
-        currentFocus = -1;
-        
-        // Find matching participants
-        // Note: Uses includes() for broader search in dropdown (shows any partial matches)
-        const matches = participants.filter(name => 
-            name.toLowerCase().includes(val.toLowerCase())
-        );
-        
-        console.log(`🔍 Dropdown search for "${val}": found ${matches.length} matches`);
-        console.log(`📋 Matches:`, matches.slice(0, 5));
-        
-        // Show top 5 matches
-        const displayMatches = matches.slice(0, 5);
-        console.log(`📦 Creating ${displayMatches.length} dropdown items`);
-        
-        displayMatches.forEach((match, index) => {
-            const div = document.createElement('div');
-            div.className = 'autocomplete-item';
-            
-            // Highlight matching part
-            const startIndex = match.toLowerCase().indexOf(val.toLowerCase());
-            div.innerHTML = match.substring(0, startIndex) +
-                           `<strong>${match.substring(startIndex, startIndex + val.length)}</strong>` +
-                           match.substring(startIndex + val.length);
-            
-            console.log(`  ✨ Created dropdown item ${index + 1}: "${match}"`);
-            
-            div.addEventListener('click', function() {
-                console.log(`👆 Clicked on: "${match}"`);
-                input.value = match;
-                closeList(input);
-                updatePreview('');
-            });
-            
-            autocompleteDiv.appendChild(div);
+    function choose(name) {
+        input.value = name;
+        close();
+        input.focus();
+    }
+    function render() {
+        close();
+        const val = input.value.trim().toLocaleLowerCase();
+        if (!val) return;
+        options = participants.filter(name => name.toLocaleLowerCase().includes(val)).slice(0, 6);
+        options.forEach((name, index) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.id = list.id + '-option-' + index;
+            option.className = 'autocomplete-item';
+            option.setAttribute('role', 'option');
+            option.setAttribute('aria-selected', 'false');
+            option.textContent = name; // Do not inject participant names as HTML.
+            option.addEventListener('mousedown', e => e.preventDefault());
+            option.addEventListener('click', () => choose(name));
+            list.appendChild(option);
         });
-        
-        console.log(`✅ Dropdown populated with ${autocompleteDiv.children.length} items`);
-        console.log(`📍 Dropdown element ID: ${autocompleteDiv.id}`);
-        console.log(`📍 Dropdown parent:`, autocompleteDiv.parentNode);
-        console.log(`📍 Dropdown visible:`, !autocompleteDiv.classList.contains('hidden'));
-    });
-    
-    input.addEventListener('keydown', function(e) {
-        const listId = `autocomplete-list-${input.id}`;
-        let items = document.getElementById(listId);
-        if (items) items = items.getElementsByClassName('autocomplete-item');
-        
-        if (e.key === 'Tab' && previewDiv.textContent) { // Tab key - accept preview
-            e.preventDefault();
-            input.value = previewDiv.textContent;
-            updatePreview('');
-            closeList(input);
-        } else if (e.key === 'ArrowRight' && previewDiv.textContent) { // Right arrow - accept preview
-            const cursorAtEnd = input.selectionStart === input.value.length;
-            if (cursorAtEnd) {
-                e.preventDefault();
-                input.value = previewDiv.textContent;
-                updatePreview('');
-                closeList(input);
-            }
-        } else if (e.key === 'ArrowDown') { // Down arrow
-            currentFocus++;
-            addActive(items);
-        } else if (e.key === 'ArrowUp') { // Up arrow
-            currentFocus--;
-            addActive(items);
-        } else if (e.key === 'Enter') { // Enter
-            e.preventDefault();
-            if (currentFocus > -1 && items) {
-                items[currentFocus].click();
-            }
+    }
+    function focusOption(index) {
+        if (!options.length) return;
+        active = (index + options.length) % options.length;
+        [...list.children].forEach((item, i) => {
+            item.classList.toggle('autocomplete-active', i === active);
+            item.setAttribute('aria-selected', String(i === active));
+        });
+        input.setAttribute('aria-activedescendant', list.children[active].id);
+    }
+    input.addEventListener('input', render);
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { close(); return; }
+        if (e.key === 'ArrowDown' && options.length) {
+            e.preventDefault(); focusOption(active + 1);
+        } else if (e.key === 'ArrowUp' && options.length) {
+            e.preventDefault(); focusOption(active - 1);
+        } else if (e.key === 'Enter' && active >= 0 && options[active]) {
+            e.preventDefault(); e.stopPropagation(); choose(options[active]);
+        } else if (e.key === 'Tab' && active >= 0 && options[active]) {
+            choose(options[active]);
         }
     });
-    
-    function addActive(items) {
-        if (!items) return;
-        removeActive(items);
-        if (currentFocus >= items.length) currentFocus = 0;
-        if (currentFocus < 0) currentFocus = items.length - 1;
-        items[currentFocus].classList.add('autocomplete-active');
-        console.log(`🎯 Active item set to index: ${currentFocus}`);
-    }
-    
-    function removeActive(items) {
-        for (let item of items) {
-            item.classList.remove('autocomplete-active');
-        }
-    }
-    
-    function closeList(inputElement) {
-        const listId = `autocomplete-list-${inputElement.id}`;
-        const list = document.getElementById(listId);
-        if (list) {
-            console.log(`🗑️ Clearing dropdown list: ${listId} (had ${list.children.length} items)`);
-            list.innerHTML = '';
-        }
-    }
-    
-    // Close autocomplete when clicking outside
-    document.addEventListener('click', function(e) {
-        if (e.target !== input) {
-            console.log(`👆 Clicked outside input - closing dropdown`);
-            closeList(input);
-        }
+    input.addEventListener('blur', () => {
+        // Click handler runs after blur; defer closing to preserve selection.
+        setTimeout(close, 150);
     });
 }
 
