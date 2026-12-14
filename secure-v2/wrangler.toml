@@ -1,0 +1,17 @@
+name = "secret-santa-secure"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[durable_objects]
+bindings = [
+  { name = "SECRET_SANTA_ROOM", class_name = "SecretSantaRoom" }
+]
+
+[[migrations]]
+tag = "secure-v2"
+new_sqlite_classes = ["SecretSantaRoom"]
