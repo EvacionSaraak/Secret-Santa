@@ -251,74 +251,104 @@ async function loadSingleBoxFromFirebase(boxNumber) {
 }
 
 /**
- * Atomically claim a box using Firebase transaction to prevent race conditions
- * @param {number} boxNumber - The box number to claim
- * @param {string} userName - User attempting to claim the box
- * @returns {Promise<{success: boolean, message: string, assigned?: string}>}
+ * Determine whether every unpicked participant can still claim one unclaimed
+ * box without self-gifting. This is a bipartite matching check; it does not
+ * modify recipients, numbered boxes, or previous picks.
+ */
+function hasValidRemainingAssignment(boxesData, participantNames) {
+    if (!Array.isArray(participantNames) || !boxesData || typeof boxesData !== 'object') return false;
+    const names = participantNames;
+    if (new Set(names).size !== names.length) return false;
+    const entries = Object.entries(boxesData);
+    if (entries.length !== names.length) return false;
+    const participantsSet = new Set(names);
+    const assignedNames = new Set();
+    const pickedNames = new Set();
+    const freeBoxes = [];
+
+    for (const [id, box] of entries) {
+        if (!box || !participantsSet.has(box.assigned) || assignedNames.has(box.assigned)) return false;
+        assignedNames.add(box.assigned);
+        if (box.picker) {
+            if (!participantsSet.has(box.picker) ||
+                pickedNames.has(box.picker) || box.picker === box.assigned) return false;
+            pickedNames.add(box.picker);
+        } else {
+            freeBoxes.push(id);
+        }
+    }
+    const remaining = names.filter(name => !pickedNames.has(name));
+    if (remaining.length !== freeBoxes.length) return false;
+
+    // Standard augmenting-path bipartite matching: O(n * n^2), easily small
+    // enough for a Secret Santa group. No recipient information is exposed.
+    const matchByBox = new Map();
+    function assign(name, visited) {
+        for (const id of freeBoxes) {
+            if (boxesData[id].assigned === name || visited.has(id)) continue;
+            visited.add(id);
+            const current = matchByBox.get(id);
+            if (current === undefined || assign(current, visited)) {
+                matchByBox.set(id, name);
+                return true;
+            }
+        }
+        return false;
+    }
+    for (const name of remaining) {
+        if (!assign(name, new Set())) return false;
+    }
+    return true;
+}
+
+/**
+ * A box can be shown as available only if picking it leaves a valid
+ * matching for every other participant. The server transaction repeats
+ * the exact check against the latest event state before accepting a claim.
+ */
+function canParticipantClaimBox(boxNumber, userName, boxesData, participantNames) {
+    if (!Array.isArray(participantNames) || !participantNames.includes(userName)) return false;
+    const box = boxesData?.[boxNumber];
+    if (!box || box.picker || box.assigned === userName) return false;
+    if (Object.values(boxesData).some(other => other?.picker === userName)) return false;
+    // Validate the current event before considering a hypothetical pick.
+    if (!hasValidRemainingAssignment(boxesData, participantNames)) return false;
+    const next = { ...boxesData, [boxNumber]: { ...box, picker: userName } };
+    return hasValidRemainingAssignment(next, participantNames);
+}
+
+/**
+ * Claim against the entire event in one Firebase transaction. Unlike a
+ * per-box transaction, this prevents both double-picking and an impossible
+ * last-person assignment even when two browsers click simultaneously.
  */
 async function claimBoxAtomic(boxNumber, userName) {
     if (!firebaseInitialized || !database) {
-        console.log('ℹ️ Firebase not available, skipping atomic claim');
         return { success: false, message: 'Firebase not available' };
     }
-    
     try {
-        const boxRef = database.ref(`secretSanta/boxes/${boxNumber}`);
-        
-        // Use transaction to ensure atomic update
-        const result = await boxRef.transaction((currentBox) => {
-            if (!currentBox) {
-                // Box doesn't exist yet
-                return undefined; // Abort transaction
+        const ref = database.ref('secretSanta');
+        let rejection = 'This box is unavailable. Please select another box.';
+        const result = await ref.transaction(event => {
+            if (!event || !event.boxes || !Array.isArray(event.metadata?.participants)) {
+                rejection = 'Event data is incomplete. Please contact the organizer.';
+                return; // Abort.
             }
-            
-            if (currentBox.picker && currentBox.picker !== '') {
-                // Box is already claimed by someone
-                return undefined; // Abort transaction - keep existing value
+            if (!canParticipantClaimBox(boxNumber, userName, event.boxes, event.metadata.participants)) {
+                rejection = 'This box is unavailable. Please select another box.';
+                return;
             }
-            
-            // Box is available, claim it
-            return {
-                picker: userName,
-                assigned: currentBox.assigned
-            };
-        });
-        
-        if (result.committed) {
-            // Successfully claimed the box
-            const assigned = result.snapshot.val().assigned;
-            console.log(`✅ Box ${boxNumber} claimed successfully by ${userName}`);
-            return { 
-                success: true, 
-                message: 'Box claimed successfully',
-                assigned: assigned
-            };
-        } else {
-            // Transaction was aborted - box already claimed
-            console.log(`⚠️ Box ${boxNumber} claim failed - already taken`);
-            
-            // Get the current state to see who claimed it
-            const snapshot = await boxRef.once('value');
-            const currentBox = snapshot.val();
-            
-            if (currentBox && currentBox.picker) {
-                return { 
-                    success: false, 
-                    message: `Box already claimed by someone else. Please select another box.`
-                };
-            }
-            
-            return { 
-                success: false, 
-                message: 'Box claim failed. Please try again.'
-            };
-        }
+            event.boxes[boxNumber].picker = userName;
+            return event;
+        }, undefined, false);
+
+        if (!result.committed) return { success: false, message: rejection };
+        const assigned = result.snapshot.val()?.boxes?.[boxNumber]?.assigned;
+        if (!assigned) return { success: false, message: 'Claim was not verified. Please refresh.' };
+        return { success: true, message: 'Box claimed successfully', assigned };
     } catch (error) {
-        console.error('❌ Error claiming box atomically:', error);
-        return { 
-            success: false, 
-            message: 'Error claiming box. Please try again.'
-        };
+        console.error('Error claiming box atomically:', error);
+        return { success: false, message: 'Error claiming box. Please try again.' };
     }
 }
 
