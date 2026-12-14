@@ -1446,6 +1446,16 @@ async function handleResetAndRepopulate() {
     }
 }
 
+// Display sorting never mutates the stored participant list or any box assignment.
+function sortedParticipantNames(names, order) {
+    const displayed = [...names];
+    if (order === 'az' || order === 'za') {
+        displayed.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+        if (order === 'za') displayed.reverse();
+    }
+    return displayed;
+}
+
 // Show participants list in a modal
 function showParticipants() {
     const tableContainer = document.getElementById('participantsTableContainer');
@@ -1506,11 +1516,7 @@ function showParticipants() {
     
     html += '</tr></thead><tbody>';
     
-    const displayedParticipants = [...participants];
-    if (participantSortOrder === 'az' || participantSortOrder === 'za') {
-        displayedParticipants.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
-        if (participantSortOrder === 'za') displayedParticipants.reverse();
-    }
+    const displayedParticipants = sortedParticipantNames(participants, participantSortOrder);
     displayedParticipants.forEach((participant, index) => {
         // Get participant's box details
         const details = getParticipantBoxDetails(participant);
