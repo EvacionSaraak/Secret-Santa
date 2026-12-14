@@ -4,3 +4,9 @@ package-lock.json
 *.log
 dist/
 .wrangler/
+
+# Never commit local worker secrets
+.dev.vars
+.dev.vars.*
+.env
+.env.*
