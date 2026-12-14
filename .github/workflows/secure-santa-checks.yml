@@ -6,6 +6,7 @@ on:
       - 'script.js'
       - 'firebase-integration.js'
       - 'scripts/test_live_event_sync.cjs'
+      - 'scripts/test_participant_rename.cjs'
       - '.github/workflows/secure-santa-checks.yml'
   pull_request:
     paths:
@@ -13,6 +14,7 @@ on:
       - 'script.js'
       - 'firebase-integration.js'
       - 'scripts/test_live_event_sync.cjs'
+      - 'scripts/test_participant_rename.cjs'
   workflow_dispatch:
 jobs:
   smoke:
@@ -23,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Legacy UI JavaScript syntax
-        run: node --check script.js && node --check firebase-integration.js && node scripts/test_live_event_sync.cjs
+        run: node --check script.js && node --check firebase-integration.js && node scripts/test_live_event_sync.cjs && node scripts/test_participant_rename.cjs
       - name: Syntax and functional smoke tests
         working-directory: secure-v2
         run: npm test
