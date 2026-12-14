@@ -1,0 +1,21 @@
+name: Secure Santa v2 checks
+on:
+  push:
+    paths:
+      - 'secure-v2/**'
+      - '.github/workflows/secure-santa-checks.yml'
+  pull_request:
+    paths:
+      - 'secure-v2/**'
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and functional smoke tests
+        working-directory: secure-v2
+        run: npm test
