@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#152d32"><title>Secret Santa · Private Gift Exchange</title>
+<link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head>
+<body>
+<header><div class="wrap head"><div class="brand"><span class="mark" aria-hidden="true">✦</span><div><strong>Secret Santa</strong><small>Private gift exchange</small></div></div><div id="sessionActions" hidden><span id="userLabel"></span> <button id="logoutButton" class="ghost">Sign out</button></div></div></header>
+<main class="wrap">
+<section class="hero"><p class="eyebrow">A little mystery. A thoughtful gift.</p><h1>Make their season.</h1><p>Pick one mystery box to find out who you're giving a gift to. Your match stays private.</p><div id="eventSummary" class="summary">Checking event status…</div></section>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+<section id="loginSection" class="panel split">
+<div><h2>Join your exchange</h2><p>Your organizer will give you your name and a unique access code.</p>
+<form id="participantForm"><label>Your name<input id="participantName" required autocomplete="name" maxlength="80" placeholder="Enter your full name"></label><label>Personal access code<input id="participantCode" required autocomplete="off" spellcheck="false" placeholder="Your private code"></label><button type="submit" class="primary">Enter the exchange</button></form></div>
+<div class="adminLogin"><h2>Organizer</h2><p>Manage participants, reset the event, and review assignments.</p><form id="adminForm"><label>Admin password<input id="adminPassword" type="password" required autocomplete="current-password" placeholder="Private admin password"></label><button type="submit" class="secondary">Organizer login</button></form></div></section>
+<section id="participantSection" hidden><div class="sectionTitle"><div><p class="eyebrow">Gift exchange</p><h2>Choose one box</h2></div><button id="refreshParticipant" class="ghost">Refresh</button></div><p>Each box contains a secret recipient. Claimed boxes are unavailable. You can't select yourself, and your choice is final.</p><div id="participantBoxes" class="boxGrid"></div><div id="myAssignment" class="assignment" hidden></div></section>
+<section id="adminSection" hidden>
+<div class="sectionTitle"><div><p class="eyebrow">Organizer dashboard</p><h2>Manage your exchange</h2></div><button id="refreshAdmin" class="ghost">Refresh</button></div>
+<div class="stats"><div><strong id="statTotal">0</strong><span>Participants</span></div><div><strong id="statClaimed">0</strong><span>Boxes claimed</span></div><div><strong id="statRemaining">0</strong><span>Still available</span></div></div>
+<div class="panel"><div class="sectionTitle"><h3>Current boxes</h3><button id="downloadBackup" class="ghost">Export assignment backup</button></div><p>Only the organizer can view all recipients. Removing a claim leaves the recipient assignment in place.</p><div class="scroll"><table><thead><tr><th>Box</th><th>Claimed by</th><th>Gifting to</th><th>Action</th></tr></thead><tbody id="adminRows"></tbody></table></div></div>
+<div class="panel"><h3>Start a new event</h3><p>Replace all boxes, recipients and participant access codes. Existing participant sessions immediately expire. <strong>This does not delete the original Firebase event.</strong></p>
+<form id="resetForm"><label>Event name<input id="eventName" maxlength="120" value="Secret Santa 2026" required></label><label>Participants (one name per line)<textarea id="newNames" rows="9" required placeholder="Alice&#10;Bob&#10;Carol"></textarea></label>
+<label>Confirmation: type <code>RESET EVENT</code><input id="resetConfirmation" autocomplete="off" required placeholder="RESET EVENT"></label>
+<button class="danger" type="submit">Clear and generate new event</button></form></div>
+<div class="panel dangerZone"><h3>Delete the current event</h3><p>Permanently delete the secure event's participants and boxes without replacing them.</p><button class="ghostDanger" id="clearEvent">Delete event data</button></div>
+</section>
+<footer>Private assignments are kept on the event server. Do not share your access code with others.</footer>
+</main></body></html>
