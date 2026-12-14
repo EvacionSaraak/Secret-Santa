@@ -1476,6 +1476,13 @@ function showParticipants() {
         if (isAdmin) {
             html += `<td class="text-center"><span class="badge ${details.boxNumber === '-' ? 'bg-secondary' : 'bg-primary'}">${escapeHtml(details.boxNumber)}</span></td>`;
             html += `<td>${escapeHtml(details.giftingTo)}</td>`;
+            html += '<td class="text-center">';
+            if (details.hasPicked) {
+                html += '<span class="badge bg-success" aria-label="Picked"><i class="bi bi-check-circle" aria-hidden="true"></i> Picked</span>';
+            } else {
+                html += '<span class="badge bg-warning text-dark" aria-label="Not Picked"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Not Picked</span>';
+            }
+            html += '</td>';
         }
         
         html += '</tr>';
