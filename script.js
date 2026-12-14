@@ -118,14 +118,14 @@ async function init() {
             setupEventListeners();
             startupHandlersReady = true;
         }
-        setStartupStatus('Connecting to Secret Santa...');
+        setStartupStatus('Loading...');
         initializeFirebase();
         if (!firebaseInitialized || !database) {
             throw new Error('Firebase is unavailable. Check the network and reload.');
         }
 
         // Anonymous sign-in is needed before reads on projects with auth rules.
-        setStartupStatus('Verifying the current event...');
+        setStartupStatus('Loading...');
         const signedIn = await signInAnonymously();
         if (!signedIn) throw new Error('Firebase authentication failed. Please retry.');
 
@@ -144,7 +144,7 @@ async function init() {
             currentUserName = existing;
             isAdmin = false;
             if (savedName !== existing) localStorage.setItem('secretSantaUserName', existing);
-            setStartupStatus('Restoring your saved selection...');
+            setStartupStatus('Loading...');
             generateBoxes();
             showMainContent();
         } else {
