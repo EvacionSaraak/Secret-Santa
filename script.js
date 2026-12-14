@@ -200,6 +200,25 @@ async function loadParticipants() {
 // Load state from Firebase
 // Wrapper function to load state from Firebase
 async function loadBoxesFromFirebase() {
+    // Persisted participant management must survive page refreshes.
+    // The repository text file is a seed only for a database without an event roster.
+    if (firebaseInitialized && database) {
+        try {
+            const metadataSnapshot = await database.ref('secretSanta/metadata').once('value');
+            const metadata = metadataSnapshot.val();
+            if (metadata && Array.isArray(metadata.participants)) {
+                participants = metadata.participants.map(name => toCamelCase(String(name).trim())).filter(Boolean);
+                TOTAL_BOXES = participants.length;
+                boxes = {}; // Discard tentative assignments created from the seed file.
+            } else if (metadata && Number(metadata.totalBoxes) === 0) {
+                participants = [];
+                TOTAL_BOXES = 0;
+                boxes = {};
+            }
+        } catch (error) {
+            console.warn('Unable to load persisted participant list; using repository seed', error);
+        }
+    }
     const savedBoxes = await loadStateFromFirebase();
     
     if (savedBoxes && Object.keys(savedBoxes).length > 0) {
