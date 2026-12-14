@@ -68,5 +68,24 @@ const input={dataset:{originalName:"Bob"},value:"Robert",disabled:false,isConnec
  assert.equal(ctx.resolveParticipantAlias("Bob",event.metadata.participants,event.nameRenames),"Robert");
  assert.equal(ctx.resolveParticipantAlias("Robert",event.metadata.participants,event.nameRenames),"Robert");
  assert.deepEqual(Array.from(ctx.sortedParticipantNames(event.metadata.participants,"az")),["Alice","Cara","Robert"]);
- console.log("PASS: alphabetical sort, persisted rename, claim/recipient preservation, alias restoration");
+ // Regression: Firebase rejects dots, slashes and brackets as object keys.
+ // Renaming Dr. Saeed must update references without shuffling or corrupting the roster.
+ event.metadata.participants[2] = "Dr. Saeed";
+ event.boxes[1].assigned = "Dr. Saeed";
+ ctx.participants = ["Alice", "Robert", "Dr. Saeed"];
+ const priorBoxNumbers = Object.keys(event.boxes);
+ const priorPicker = event.boxes[1].picker;
+ await ctx.renameParticipant({dataset:{originalName:"Dr. Saeed"},value:"Saeed",disabled:false,isConnected:true});
+ assert.equal(event.metadata.participants[2],"Saeed");
+ assert.equal(event.boxes[1].assigned,"Saeed");
+ assert.equal(event.boxes[1].picker,priorPicker);
+ assert.deepEqual(Object.keys(event.boxes),priorBoxNumbers);
+ assert.equal(ctx.resolveParticipantAlias("Dr. Saeed",event.metadata.participants,event.nameRenames),"Saeed");
+ assert(Object.keys(event.nameRenames).every(key=>!/[[\\].#$\/]/.test(key)), "Firebase alias keys must not contain forbidden characters");
+ assert.match(ctx.participantAliasKey("Dr. Saeed"),/^n_[0-9a-f_]+$/);
+ assert.match(ctx.participantAliasKey("Dr. Saeed / [MD]"),/^n_[0-9a-f_]+$/);
+ // Pre-existing plain alias keys (created by older versions) still resolve.
+ const legacy = { oldname: "Saeed" };
+ assert.equal(ctx.resolveParticipantAlias("oldname",event.metadata.participants,legacy),"Saeed");
+ console.log("PASS: alphabetic sorting, box preservation, Firebase-safe rename keys and legacy alias support");
 })().catch(e=>{console.error(e);process.exitCode=1;});
