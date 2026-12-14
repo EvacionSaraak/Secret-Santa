@@ -1153,7 +1153,7 @@ function applyFirebaseEventState(eventState, listenerError) {
     // empty instead of being repopulated from data/participants.txt.
     const nextParticipants = metadata && Array.isArray(metadata.participants)
         ? metadata.participants.map(name => toCamelCase(String(name).trim())).filter(Boolean)
-        : participants;
+        : (metadata && Number(metadata.totalBoxes) === 0 ? [] : participants);
     const nextCount = nextParticipants.length;
     if (Object.keys(nextBoxes).length !== nextCount) {
         // A partial or older event snapshot should not replace the screen.
