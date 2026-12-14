@@ -168,12 +168,15 @@ async function saveStateToFirebase(boxesData, participantsList, totalBoxes, acti
             }
         }
         
-        // Save merged state
-        await database.ref('secretSanta/boxes').set(mergedBoxes);
-        await database.ref('secretSanta/metadata').set({
-            totalBoxes: totalBoxes,
-            lastUpdated: timestamp,
-            participants: participantsList
+        // Publish boxes and roster together so clients never render an old
+        // participant count with a newly resized box grid.
+        await database.ref('secretSanta').update({
+            boxes: mergedBoxes && Object.keys(mergedBoxes).length ? mergedBoxes : null,
+            metadata: {
+                totalBoxes: totalBoxes,
+                lastUpdated: timestamp,
+                participants: participantsList
+            }
         });
         
         console.log('✅ State saved to Firebase successfully with merge protection');
@@ -320,27 +323,35 @@ async function claimBoxAtomic(boxNumber, userName) {
 }
 
 /**
- * Setup Firebase real-time listeners for live sync
- * @param {Function} onBoxesUpdate - Callback when boxes are updated
+ * Subscribe to the entire event state (roster + boxes), not boxes alone.
+ * A single Firebase listener also observes removals, including an empty event.
+ * @param {Function} onStateUpdate - receives { boxes, metadata } or null
+ * @returns {boolean} True if listener was attached
  */
-function setupFirebaseListeners(onBoxesUpdate) {
+function setupFirebaseListeners(onStateUpdate) {
     if (!firebaseInitialized || !database) {
-        console.log('ℹ️ Firebase not available, skipping listeners');
-        return;
+        console.warn('Firebase unavailable: live event updates disabled');
+        return false;
     }
-    
+
     try {
-        // Listen for changes to box assignments
-        database.ref('secretSanta/boxes').on('value', (snapshot) => {
-            const updatedBoxes = snapshot.val();
-            if (updatedBoxes && onBoxesUpdate) {
-                onBoxesUpdate(updatedBoxes);
-            }
-        });
-        
-        console.log('✅ Firebase real-time listeners setup successfully');
+        // Never leave two listeners running after changing names or reconnecting.
+        disconnectFirebase();
+        const ref = database.ref('secretSanta');
+        const receive = snapshot => {
+            if (onStateUpdate) onStateUpdate(snapshot.val());
+        };
+        const failure = error => {
+            console.error('Firebase live event subscription failed:', error);
+            if (onStateUpdate) onStateUpdate(null, error);
+        };
+        ref.on('value', receive, failure);
+        firebaseEventListener = { ref, receive };
+        console.log('Live event state listener attached');
+        return true;
     } catch (error) {
-        console.error('❌ Error setting up Firebase listeners:', error);
+        console.error('Unable to set up Firebase listeners', error);
+        return false;
     }
 }
 
@@ -366,12 +377,16 @@ async function clearFirebaseDatabase() {
     }
 }
 
+// Keep the precise callback so sign-out does not disrupt other listeners.
+let firebaseEventListener = null;
+
 /**
- * Disconnect Firebase listeners
+ * Disconnect the current Firebase event listener.
  */
 function disconnectFirebase() {
-    if (firebaseInitialized && database) {
-        database.ref('secretSanta/boxes').off();
-        console.log('🔌 Firebase listeners disconnected');
+    if (firebaseEventListener) {
+        firebaseEventListener.ref.off('value', firebaseEventListener.receive);
+        firebaseEventListener = null;
+        console.log('Firebase live event listener removed');
     }
 }
