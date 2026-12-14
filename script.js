@@ -1047,6 +1047,12 @@ function hideBoxLoadingState(boxNumber) {
 }
 
 function updateBoxDisplay() {
+    // A changed roster needs new DOM nodes; repainting existing nodes leaves
+    // deleted participants' boxes visible and hides newly added ones.
+    if (boxGrid && boxGrid.children.length !== TOTAL_BOXES) {
+        generateBoxes();
+        return;
+    }
     for (let i = 1; i <= TOTAL_BOXES; i++) {
         const boxElement = document.querySelector(`[data-box-number="${i}"]`);
         if (!boxElement) continue;
@@ -1118,23 +1124,70 @@ function updateBoxDisplay() {
     }
 }
 
+// React only to meaningful changes, not to logs or lastUpdated timestamps.
+function applyFirebaseEventState(eventState, listenerError) {
+    if (listenerError) {
+        isConnected = false;
+        updateSyncStatus(false);
+        return;
+    }
+    if (eventState === null) {
+        // A genuinely empty Firebase event must clear stale boxes. During an
+        // administrator reset, a new event will arrive in the next update.
+        const hadData = TOTAL_BOXES !== 0 || Object.keys(boxes).length !== 0;
+        if (!hadData) return;
+        participants = [];
+        TOTAL_BOXES = 0;
+        boxes = {};
+        selectedParticipantNames.clear();
+        generateBoxes();
+        if (!participantsModal.classList.contains('hidden')) showParticipants();
+        return;
+    }
+
+    const metadata = eventState.metadata;
+    const nextBoxes = eventState.boxes || {};
+    // When metadata is available it is authoritative. An empty roster remains
+    // empty instead of being repopulated from data/participants.txt.
+    const nextParticipants = metadata && Array.isArray(metadata.participants)
+        ? metadata.participants.map(name => toCamelCase(String(name).trim())).filter(Boolean)
+        : participants;
+    const nextCount = nextParticipants.length;
+    if (Object.keys(nextBoxes).length !== nextCount) {
+        // A partial or older event snapshot should not replace the screen.
+        // Wait for the matching roster and box state instead.
+        console.warn('Ignoring incomplete event snapshot (roster/box count mismatch)');
+        return;
+    }
+
+    const rosterChanged = nextCount !== TOTAL_BOXES ||
+        JSON.stringify(participants) !== JSON.stringify(nextParticipants);
+    const boxesChanged = JSON.stringify(boxes) !== JSON.stringify(nextBoxes);
+    if (!rosterChanged && !boxesChanged) return; // No DOM changes whatsoever.
+
+    participants = nextParticipants;
+    TOTAL_BOXES = nextCount;
+    boxes = nextBoxes;
+    if (rosterChanged) {
+        for (const name of [...selectedParticipantNames]) {
+            if (!participants.includes(name)) selectedParticipantNames.delete(name);
+        }
+    }
+    console.log('Firebase event updated:', { rosterChanged, boxesChanged, total: TOTAL_BOXES });
+    if (boxGrid.children.length !== TOTAL_BOXES) generateBoxes();
+    else updateBoxDisplay();
+    if (!participantsModal.classList.contains('hidden')) showParticipants();
+}
+
 function connectToFirebase() {
     showLoadingOverlay('Connecting to Firebase...');
-    
-    // Setup Firebase real-time listeners using the modular function
-    setupFirebaseListeners((updatedBoxes) => {
-        if (updatedBoxes && JSON.stringify(updatedBoxes) !== JSON.stringify(boxes)) {
-            console.log('🔄 Firebase update detected, syncing boxes');
-            boxes = updatedBoxes;
-            updateBoxDisplay();
-        }
-    });
-    
-    // Mark as connected after Firebase setup
-    isConnected = true;
-    updateSyncStatus(true);
+    const subscribed = setupFirebaseListeners(applyFirebaseEventState);
+    isConnected = subscribed;
+    updateSyncStatus(subscribed);
     hideLoadingOverlay();
-    updateBoxDisplay();
+    // Synchronize any local roster/box DOM changes without forcing a page reload.
+    if (boxGrid.children.length !== TOTAL_BOXES) generateBoxes();
+    else updateBoxDisplay();
 }
 
 
