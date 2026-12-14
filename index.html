@@ -34,22 +34,22 @@
             <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden modal-scale-in">
                 <div class="modal-header bg-gradient text-white border-0 py-4">
                     <div class="w-100 text-center">
-                        <div class="modal-icon mb-3">🎁</div>
-                        <p class="holiday-eyebrow">The holiday gift exchange</p>
-                        <h2 class="modal-title mb-0 fw-bold">A little Christmas mystery.</h2>
-                        <p class="holiday-login-subtitle">One gift. One surprise. Lots of cheer.</p>
+                        <div class="modal-icon mb-3" id="welcomeIcon">🎁</div>
+                        <p class="holiday-eyebrow" id="welcomeEyebrow">The holiday gift exchange</p>
+                        <h2 class="modal-title mb-0 fw-bold" id="welcomeTitle">A little Christmas mystery.</h2>
+                        <p class="holiday-login-subtitle" id="welcomeSubtitle">One gift. One surprise. Lots of cheer.</p>
                     </div>
                 </div>
                 <div class="modal-body p-4 p-md-5">
-                    <p class="text-center text-muted mb-4 fs-6">Find your name below to discover who you’re gifting to.</p>
+                    <p class="text-center text-muted mb-4 fs-6" id="welcomeDescription">Find your name below to discover who you’re gifting to.</p>
                     <div class="autocomplete-container mb-4">
                         <label for="userNameInput" class="form-label fw-semibold">
                             <i class="bi bi-person-circle me-2"></i>Your Name
                         </label>
                         <input type="text" id="userNameInput" class="form-control form-control-lg rounded-3 shadow-sm" placeholder="Start typing your name..." autocomplete="off" aria-autocomplete="list" aria-controls="autocomplete-list-userNameInput" />
                     </div>
-                    <button id="submitNameBtn" class="btn btn-primary btn-lg w-100 mb-3 rounded-3 py-3 shadow-sm">
-                        <i class="bi bi-gift me-2"></i> Open the gift exchange
+                    <button id="submitNameBtn" class="btn btn-primary btn-lg w-100 mb-3 rounded-3 py-3 shadow-sm" disabled aria-disabled="true">
+                        <i class="bi bi-gift me-2" aria-hidden="true"></i><span id="welcomeButtonLabel">Please find your name</span>
                     </button>
                     <div class="text-center pt-3 border-top">
                         <button id="adminLoginBtn" class="btn btn-outline-secondary rounded-3 px-4">
@@ -189,6 +189,7 @@
             </div>
 
             <div class="mt-4 text-center admin-actions">
+                <button id="editWelcomeContentBtn" class="btn btn-outline-primary me-2" type="button"><i class="bi bi-pencil-square"></i> Edit Welcome Page</button>
                 <button id="downloadBtn" class="btn btn-outline-primary me-2">
                     <i class="bi bi-download"></i> Download JSON
                 </button>
@@ -205,6 +206,40 @@
                 <button id="resetRepopulateBtn" class="btn btn-danger">
                     <i class="bi bi-arrow-clockwise"></i> Reset & Repopulate
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Organizer-editable welcome screen content. The visible page is updated live from Firebase. -->
+    <div id="welcomeEditorModal" class="custom-modal hidden modal-fade-in" role="dialog" aria-modal="true" aria-labelledby="welcomeEditorTitle">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content shadow-lg border-0 rounded-4">
+                <div class="modal-header bg-gradient text-white border-0 py-3">
+                    <div class="w-100 text-center"><h2 class="modal-title fs-4" id="welcomeEditorTitle">Edit Welcome Page</h2></div>
+                </div>
+                <form id="welcomeEditorForm">
+                    <div class="modal-body p-4" style="max-height:65vh;overflow-y:auto">
+                        <p class="small text-muted">Changes appear on the welcome page for all users. Existing picks are unaffected.</p>
+                        <label class="form-label" for="editWelcomeIcon">Icon (emoji)</label>
+                        <input class="form-control mb-3" id="editWelcomeIcon" maxlength="16" required>
+                        <label class="form-label" for="editWelcomeEyebrow">Small heading</label>
+                        <input class="form-control mb-3" id="editWelcomeEyebrow" maxlength="100" required>
+                        <label class="form-label" for="editWelcomeTitle">Main heading</label>
+                        <input class="form-control mb-3" id="editWelcomeTitle" maxlength="130" required>
+                        <label class="form-label" for="editWelcomeSubtitle">Subtitle</label>
+                        <input class="form-control mb-3" id="editWelcomeSubtitle" maxlength="180" required>
+                        <label class="form-label" for="editWelcomeDescription">Instructions above name input</label>
+                        <textarea class="form-control mb-3" id="editWelcomeDescription" rows="2" maxlength="250" required></textarea>
+                        <label class="form-label" for="editWelcomeButton">Button label when a name is selected</label>
+                        <input class="form-control" id="editWelcomeButton" maxlength="70" required>
+                        <small class="text-muted">Until a valid name is entered, the button always says “Please find your name”.</small>
+                        <p id="welcomeEditorStatus" class="small mt-3 mb-0" role="status" aria-live="polite"></p>
+                    </div>
+                    <div class="modal-footer border-0 bg-light p-3">
+                        <button type="button" class="btn btn-outline-secondary" id="cancelWelcomeEditorBtn">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="saveWelcomeEditorBtn">Save Changes</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
