@@ -3,10 +3,12 @@ on:
   push:
     paths:
       - 'secure-v2/**'
+      - 'script.js'
       - '.github/workflows/secure-santa-checks.yml'
   pull_request:
     paths:
       - 'secure-v2/**'
+      - 'script.js'
   workflow_dispatch:
 jobs:
   smoke:
@@ -16,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Legacy UI JavaScript syntax
+        run: node --check script.js
       - name: Syntax and functional smoke tests
         working-directory: secure-v2
         run: npm test
