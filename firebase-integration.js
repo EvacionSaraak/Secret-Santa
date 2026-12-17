@@ -97,8 +97,7 @@ async function signOutAnonymously() {
  */
 async function loadStateFromFirebase() {
     if (!firebaseInitialized || !database) {
-        console.log('ℹ️ Firebase not available, using local initialization');
-        return null;
+        throw new Error('Firebase is unavailable; existing assignments cannot be verified.');
     }
     
     try {
@@ -114,7 +113,7 @@ async function loadStateFromFirebase() {
         }
     } catch (error) {
         console.error('❌ Error loading from Firebase:', error);
-        return null;
+        throw error; // A failed read is never equivalent to an empty database.
     }
 }
 
