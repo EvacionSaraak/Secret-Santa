@@ -220,9 +220,10 @@ async function init() {
 
         // Do not trust old local assignments as a session check.
         const initialEvent = (await database.ref('secretSanta').once('value')).val();
+        // A saved event is authoritative. Never seed or repair it as a side
+        // effect of a participant opening or refreshing the website.
+        await loadBoxesFromFirebase(initialEvent);
         applyWelcomeContent(initialEvent?.siteContent?.welcome);
-        await loadParticipants();
-        await loadBoxesFromFirebase();
         refreshNameSubmitButton();
 
         // The DB roster is authoritative. A previous choice is recognized only
@@ -276,70 +277,76 @@ function escapeHtml(unsafe) {
         .replace(/'/g, "&#039;");
 }
 
-// Load participants from data/participants.txt
+// Load the seed file only when a new event is being explicitly initialized.
+// Never use a failed seed download as a signal to erase existing participants.
 async function loadParticipants() {
-    try {
-        const response = await fetch('data/participants.txt');
-        const text = await response.text();
-        participants = text.split('\n')
-            .map(name => name.trim())
-            .filter(name => name.length > 0)
-            .map(name => toCamelCase(name)); // Convert all to Camel Case
-        
-        TOTAL_BOXES = participants.length;
-        console.log(`Loaded ${TOTAL_BOXES} participants`);
-        
-        // Initialize assignments if not already done
-        if (Object.keys(boxes).length === 0) {
-            initializeAssignments();
-        }
-    } catch (error) {
-        console.error('Error loading participants:', error);
-        alert('Error loading participants list. Please make sure data/participants.txt exists.');
-        participants = [];
-        TOTAL_BOXES = 0;
+    const response = await fetch('data/participants.txt', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Unable to load participant seed (HTTP ' + response.status + ').');
+    const text = await response.text();
+    const parsed = text.split(/\r?\n/)
+        .map(name => toCamelCase(name.trim()))
+        .filter(Boolean);
+    if (!parsed.length || new Set(parsed.map(name => name.toLowerCase())).size !== parsed.length) {
+        throw new Error('Participant seed is empty or contains duplicate names. No changes were saved.');
     }
+    participants = parsed;
+    TOTAL_BOXES = parsed.length;
 }
 
-// Load state from Firebase
-// Wrapper function to load state from Firebase
-async function loadBoxesFromFirebase() {
-    // Persisted participant management must survive page refreshes.
-    // The repository text file is a seed only for a database without an event roster.
-    if (firebaseInitialized && database) {
-        try {
-            const metadataSnapshot = await database.ref('secretSanta/metadata').once('value');
-            const metadata = metadataSnapshot.val();
-            if (metadata && Array.isArray(metadata.participants)) {
-                participants = metadata.participants.map(name => toCamelCase(String(name).trim())).filter(Boolean);
-                TOTAL_BOXES = participants.length;
-                boxes = {}; // Discard tentative assignments created from the seed file.
-            } else if (metadata && Number(metadata.totalBoxes) === 0) {
-                participants = [];
-                TOTAL_BOXES = 0;
-                boxes = {};
-            }
-        } catch (error) {
-            console.warn('Unable to load persisted participant list; using repository seed', error);
-        }
+// A page refresh must never initialize, repair, or overwrite an existing
+// event. The single authenticated root snapshot from init() is the source of
+// truth; missing or mismatched records cause a visible, read-only failure.
+async function loadBoxesFromFirebase(initialEvent) {
+    if (!firebaseInitialized || !database) {
+        throw new Error('Firebase is unavailable. Existing assignments have not been changed.');
     }
-    const savedBoxes = await loadStateFromFirebase();
-    
-    if (savedBoxes && Object.keys(savedBoxes).length > 0) {
-        // Validate saved boxes match current participants count
-        if (Object.keys(savedBoxes).length === TOTAL_BOXES) {
-            boxes = savedBoxes;
-            console.log('✅ Using saved box assignments from Firebase');
-        } else {
-            console.log('⚠️ Saved boxes count mismatch, reinitializing');
-            initializeAssignments();
-            await saveBoxesToFirebase();
+    if (initialEvent !== null) {
+        const savedParticipants = initialEvent?.metadata?.participants;
+        const savedBoxes = initialEvent?.boxes;
+        if (!Array.isArray(savedParticipants) || !savedBoxes || typeof savedBoxes !== 'object') {
+            throw new Error('Saved event is incomplete. Contact the organizer. No assignments were changed.');
         }
-    } else {
-        console.log('ℹ️ No saved state in Firebase, initializing new assignments');
-        initializeAssignments();
-        await saveBoxesToFirebase();
+        if (savedParticipants.length !== Object.keys(savedBoxes).length ||
+            Number(initialEvent.metadata.totalBoxes) !== savedParticipants.length) {
+            throw new Error('Saved participant and box counts do not match. Contact the organizer. No assignments were changed.');
+        }
+        // Do not normalize names or reorder recipients while loading. These
+        // values must remain exactly as they were stored in Firebase.
+        participants = [...savedParticipants];
+        TOTAL_BOXES = savedParticipants.length;
+        boxes = savedBoxes;
+        console.log('Loaded existing Secret Santa event without writing to Firebase.');
+        return;
     }
+
+    // Truly absent root event: this is the ONLY automatic first-time setup
+    // case. A root transaction prevents a stale page from replacing an event
+    // initialized by a concurrent visitor.
+    await loadParticipants();
+    initializeAssignments();
+    const seedParticipants = [...participants];
+    const seedBoxes = structuredClone(boxes);
+    const result = await database.ref('secretSanta').transaction(current => {
+        if (current !== null) return; // Another client has created an event.
+        return {
+            metadata: {
+                participants: seedParticipants,
+                totalBoxes: seedParticipants.length,
+                lastUpdated: new Date().toISOString()
+            },
+            boxes: seedBoxes
+        };
+    }, undefined, false);
+
+    if (result.committed) {
+        console.log('Initialized a new Secret Santa event (confirmed empty database).');
+        return;
+    }
+    // A concurrent client initialized the event. Read its state without
+    // writing anything further. Validate rather than reinitializing.
+    const latest = (await database.ref('secretSanta').once('value')).val();
+    if (latest === null) throw new Error('Event initialization was interrupted. Please reload.');
+    await loadBoxesFromFirebase(latest);
 }
 
 // Wrapper function to save state to Firebase with logging
